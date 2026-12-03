@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1B3A5C">
+<meta name="robots" content="noindex, nofollow">
+<title>CRM</title>
+<link rel="stylesheet" href="styles.css?v=1">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="#/board" aria-label="Home">
+    <img id="brandLogo" alt="" hidden>
+    <span id="brandName">CRM</span>
+  </a>
+  <nav class="mainnav" aria-label="Main">
+    <a href="#/board" data-nav="board"><span class="ico" aria-hidden="true">▦</span><span>Pipeline</span></a>
+    <a href="#/contacts" data-nav="contacts"><span class="ico" aria-hidden="true">☺</span><span>Contacts</span></a>
+    <a href="#/followups" data-nav="followups"><span class="ico" aria-hidden="true">⏰</span><span>Follow-ups</span><b class="badge" id="fuBadge" hidden></b></a>
+    <a href="#/forecast" data-nav="forecast"><span class="ico" aria-hidden="true">$</span><span>Forecast</span></a>
+    <a href="#/settings" data-nav="settings"><span class="ico" aria-hidden="true">⚙</span><span>Settings</span></a>
+  </nav>
+  <span id="sync" class="sync" role="status" aria-live="polite"></span>
+</header>
+<div id="banner" class="banner" hidden></div>
+<main id="view" tabindex="-1"></main>
+<div id="toasts" class="toasts" aria-live="polite"></div>
+<div id="modal" class="modal" hidden></div>
+<script>
+  // Pick the config file: config.js (your copy) or config.example.js (neutral template preview via ?config=example)
+  (function () {
+    var useExample = /[?&]config=example\b/.test(location.search);
+    var files = [useExample ? 'config.example.js' : 'config.js', 'sample-data.js', 'google.js', 'app.js'];
+    (function next(i) {
+      if (i >= files.length) return;
+      var s = document.createElement('script');
+      s.src = files[i] + '?v=1';
+      s.onload = function () { next(i + 1); };
+      document.body.appendChild(s);
+    })(0);
+  })();
+</script>
+</body>
+</html>

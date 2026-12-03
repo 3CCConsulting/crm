@@ -1,0 +1,501 @@
+"""CRM QA suite: 30 test cases, each run at desktop (1280x800) and phone (390x844, touch)."""
+import asyncio, json, re, sys, traceback
+from datetime import date, timedelta
+from playwright.async_api import async_playwright
+
+BASE = "http://localhost:8765/"
+WIDTHS = {"desktop": dict(viewport={"width": 1280, "height": 800}), "phone": dict(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True, device_scale_factor=2)}
+TESTS = []
+def test(tid, name):
+    def deco(fn): TESTS.append((tid, name, fn)); return fn
+    return deco
+
+class Fail(Exception): pass
+def check(cond, msg):
+    if not cond: raise Fail(msg)
+
+async def go(pg, route="board", query=""):
+    await pg.goto(BASE + query + "#/" + route)
+    await pg.wait_for_selector("#view h1, #view .empty", timeout=6000)
+async def nav(pg, route):
+    await pg.evaluate(f"location.hash = '#/{route}'")
+    await pg.wait_for_timeout(120)
+async def state(pg): return await pg.evaluate("JSON.parse(JSON.stringify(CRM.state))")
+def today(): return date.today().isoformat()
+async def click(pg, sel, w):
+    loc = pg.locator(sel).first
+    await loc.scroll_into_view_if_needed()
+    if w == "phone": await loc.tap()
+    else: await loc.click()
+    await pg.wait_for_timeout(120)
+
+async def mouse_drag(pg, src_sel, dst_sel):
+    s = await pg.locator(src_sel).bounding_box(); d = await pg.locator(dst_sel).bounding_box()
+    sx, sy = s["x"] + s["width"] / 2, s["y"] + 18
+    dx, dy = d["x"] + d["width"] / 2, d["y"] + 60
+    await pg.mouse.move(sx, sy); await pg.mouse.down()
+    for i in range(1, 16): await pg.mouse.move(sx + (dx - sx) * i / 15, sy + (dy - sy) * i / 15)
+    await pg.mouse.up(); await pg.wait_for_timeout(200)
+
+async def touch_drag(pg, deal_id, stage):
+    """Touch-pointer drag from a card's grip handle to a column (target clipped into the viewport)."""
+    await pg.evaluate("""([id, stage]) => {
+      const grip = document.querySelector(`.card[data-id="${id}"] .grip`);
+      grip.scrollIntoView({block: 'center', inline: 'nearest'});
+      const r = grip.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2;
+      const c = document.querySelector(`.col[data-stage="${stage}"]`).getBoundingClientRect();
+      const tx = Math.max(c.left + 10, Math.min(c.right - 10, innerWidth - 8)), ty = Math.min(c.top + 40, innerHeight - 80);
+      const ev = (type, px, py, t) => t.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, pointerType: 'touch', pointerId: 7, isPrimary: true, button: 0, buttons: 1, clientX: px, clientY: py}));
+      ev('pointerdown', x, y, grip);
+      for (let i = 1; i <= 12; i++) ev('pointermove', x + (tx - x) * i / 12, y + (ty - y) * i / 12, document);
+      ev('pointerup', tx, ty, document);
+    }""", [deal_id, stage])
+    await pg.wait_for_timeout(250)
+
+async def drag(pg, w, deal_id, stage):
+    if w == "phone": await touch_drag(pg, deal_id, stage)
+    else: await mouse_drag(pg, f'.card[data-id="{deal_id}"]', f'.col[data-stage="{stage}"]')
+
+async def read_download(pg, trigger):
+    async with pg.expect_download() as dl:
+        await trigger()
+    d = await dl.value
+    with open(await d.path(), "rb") as f: data = f.read()
+    return d.suggested_filename, data.decode("utf-8")
+
+# ------------------------------------------------------------------ tests
+@test(1, "App loads with no errors; pipeline shows 5 stage columns")
+async def t1(pg, w, errs):
+    await go(pg)
+    cols = await pg.locator(".col").count()
+    names = await pg.locator(".col-head h2").all_inner_texts()
+    check(cols == 5, f"expected 5 columns, got {cols}")
+    check([n.split(" (")[0] for n in names] == ["Lead", "Discovery Call", "Proposal Sent", "Won", "Lost"], f"column names {names}")
+    check(not errs, f"console errors: {errs}")
+
+@test(2, "CCC branding: logo shown, Archivo headings, brand navy")
+async def t2(pg, w, errs):
+    await go(pg)
+    check(await pg.locator("#brandLogo").is_visible(), "logo not visible")
+    nat = await pg.evaluate("document.querySelector('#brandLogo').naturalWidth")
+    check(nat > 0, "logo image failed to load")
+    ff = await pg.evaluate("getComputedStyle(document.querySelector('h1')).fontFamily")
+    check("Archivo" in ff, f"h1 font {ff}")
+    await pg.evaluate("document.fonts.ready")
+    check(await pg.evaluate("document.fonts.check('800 20px Archivo')"), "Archivo font not loaded")
+    ink = await pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--ink').trim()")
+    check(ink.upper() == "#1B3A5C", f"--ink {ink}")
+
+@test(3, "Neutral template config: no logo, own name and colors, no A&D field")
+async def t3(pg, w, errs):
+    await go(pg, "board", "?config=example")
+    check(await pg.locator("#brandLogo").is_hidden(), "logo should be hidden")
+    check((await pg.locator("#brandName").inner_text()) == "Tack CRM", "app name")
+    acc = await pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()")
+    check(acc.upper() == "#2563EB", f"accent {acc}")
+    await nav(pg, "contact/c8")
+    check(await pg.locator("input[name=adFlag]").count() == 0, "A&D checkbox present in template")
+    check(await pg.locator("#adAlert").count() == 0, "A&D alert present in template")
+    check(not errs, f"console errors: {errs}")
+
+@test(4, "Navigation reaches every page; no sideways page overflow")
+async def t4(pg, w, errs):
+    await go(pg)
+    for key, h1 in [("contacts", "Contacts"), ("followups", "Follow-ups"), ("forecast", "Revenue forecast"), ("settings", "Settings"), ("board", "Pipeline")]:
+        await click(pg, f'.mainnav a[data-nav="{key}"]', w)
+        got = await pg.locator("#view h1").first.inner_text()
+        check(got == h1, f"{key}: h1 {got}")
+        check(await pg.locator(f'.mainnav a[data-nav="{key}"].active').count() == 1, f"{key} not active")
+        over = await pg.evaluate("document.documentElement.scrollWidth - innerWidth")
+        check(over <= 1, f"{key}: page overflows by {over}px")
+    pos = await pg.evaluate("getComputedStyle(document.querySelector('.mainnav')).position")
+    check(pos == ("fixed" if w == "phone" else "static"), f"nav position {pos}")
+
+@test(5, "Column counts and totals match the data")
+async def t5(pg, w, errs):
+    await go(pg)
+    s = await state(pg)
+    for st in ["lead", "call", "proposal", "won", "lost"]:
+        ds = [d for d in s["deals"] if d["stage"] == st]
+        tot = sum(float(d["amount"] or 0) * (float(d["months"] or 12) if d["valueType"] == "retainer" else 1) for d in ds)
+        head = await pg.locator(f'.col[data-stage="{st}"] .col-head').inner_text()
+        check(f"({len(ds)})" in head, f"{st}: count not in '{head}'")
+        check(f"${tot:,.0f}" in head, f"{st}: total ${tot:,.0f} not in '{head}'")
+
+@test(6, "Drag a deal from Lead to Discovery Call")
+async def t6(pg, w, errs):
+    await go(pg)
+    await drag(pg, w, "d3", "call")
+    s = await state(pg)
+    check(next(d for d in s["deals"] if d["id"] == "d3")["stage"] == "call", "d3 not moved to call")
+    check(await pg.locator('.col[data-stage="call"] .card[data-id="d3"]').count() == 1, "card not in Discovery Call column")
+
+@test(7, "Dropping on Lost asks for a reason and records it")
+async def t7(pg, w, errs):
+    await go(pg)
+    if w == "phone": await pg.evaluate("document.querySelector('#board').scrollLeft = 99999"); await pg.wait_for_timeout(150)
+    await drag(pg, w, "d4", "lost")
+    check(await pg.locator("#modal:not([hidden]) #lostReason").count() == 1, "lost-reason dialog did not open")
+    await pg.select_option("#lostReason", "Price")
+    await click(pg, '#modal [data-m="ok"]', w)
+    d = next(d for d in (await state(pg))["deals"] if d["id"] == "d4")
+    check(d["stage"] == "lost" and d["lostReason"] == "Price" and d["closedDate"] == today(), f"d4 {d['stage']} {d['lostReason']} {d['closedDate']}")
+
+@test(8, "Cancelling the lost-reason dialog leaves the deal where it was")
+async def t8(pg, w, errs):
+    await go(pg)
+    await pg.select_option('select[data-move="d1"]', "lost")
+    await pg.wait_for_timeout(150)
+    check(await pg.locator("#modal:not([hidden])").count() == 1, "dialog did not open")
+    await click(pg, '#modal [data-m="cancel"]', w)
+    d = next(d for d in (await state(pg))["deals"] if d["id"] == "d1")
+    check(d["stage"] == "proposal", f"d1 stage {d['stage']}")
+    check(await pg.locator('.col[data-stage="proposal"] .card[data-id="d1"]').count() == 1, "card left its column")
+
+@test(9, "Stage menu on a card moves it to Won and stamps the close date")
+async def t9(pg, w, errs):
+    await go(pg)
+    before = await pg.locator('.col[data-stage="won"] .card').count()
+    await pg.select_option('select[data-move="d10"]', "won"); await pg.wait_for_timeout(200)
+    d = next(d for d in (await state(pg))["deals"] if d["id"] == "d10")
+    check(d["stage"] == "won" and d["closedDate"] == today(), f"d10 {d['stage']} {d['closedDate']}")
+    check(await pg.locator('.col[data-stage="won"] .card').count() == before + 1, "Won column count did not go up")
+
+@test(10, "Moving a deal writes an entry to the contact's activity log")
+async def t10(pg, w, errs):
+    await go(pg)
+    await pg.select_option('select[data-move="d9"]', "proposal"); await pg.wait_for_timeout(150)
+    await nav(pg, "contact/c10")
+    first = await pg.locator(".log li").first.inner_text()
+    check("Moved" in first and "Proposal Sent" in first, f"latest log entry: {first}")
+
+@test(11, "Tapping or clicking a card opens the deal page")
+async def t11(pg, w, errs):
+    await go(pg)
+    await click(pg, '.card[data-id="d2"] .t', w)
+    check((await pg.evaluate("location.hash")) == "#/deal/d2", "did not navigate to deal")
+    check("Bluegrass" in await pg.locator("#view h1").inner_text(), "wrong deal page")
+
+@test(12, "New deal form validates, then creates the deal on the board")
+async def t12(pg, w, errs):
+    await go(pg, "deal/new")
+    n0 = len((await state(pg))["deals"])
+    await click(pg, '#dform button[type=submit]', w)
+    check(len((await state(pg))["deals"]) == n0, "created a deal with empty form")
+    await pg.fill("#dform [name=title]", "Test Co: Starter package")
+    await pg.select_option("#dform [name=contactId]", "c6")
+    await pg.select_option("#dform [name=stage]", "call")
+    await pg.fill("#dform [name=amount]", "1234")
+    await click(pg, '#dform button[type=submit]', w)
+    s = await state(pg)
+    d = [x for x in s["deals"] if x["title"] == "Test Co: Starter package"]
+    check(len(d) == 1 and d[0]["stage"] == "call" and d[0]["amount"] == "1234", "deal not saved correctly")
+    check((await pg.evaluate("location.hash")) == "#/board", "did not return to board")
+    check(await pg.locator(f'.col[data-stage="call"] .card[data-id="{d[0]["id"]}"]').count() == 1, "not shown in column")
+
+@test(13, "Retainer deal: months field appears and value = monthly x months")
+async def t13(pg, w, errs):
+    await go(pg, "deal/new/c5")
+    check(await pg.locator("#monthsWrap").is_hidden(), "months visible for one-time")
+    await pg.select_option("#dform [name=valueType]", "retainer")
+    check(await pg.locator("#monthsWrap").is_visible(), "months hidden for retainer")
+    await pg.fill("#dform [name=title]", "Retainer test"); await pg.fill("#dform [name=amount]", "250"); await pg.fill("#dform [name=months]", "6")
+    await click(pg, '#dform button[type=submit]', w)
+    d = next(x for x in (await state(pg))["deals"] if x["title"] == "Retainer test")
+    v = await pg.evaluate(f"CRM.dealValue(CRM.state.deals.find(x => x.id === '{d['id']}'))")
+    check(v == 1500, f"value {v}")
+    check("$1,500" in await pg.locator(f'.card[data-id="{d["id"]}"]').inner_text(), "card does not show $1,500")
+
+@test(14, "Win-chance override on a deal changes the weighted forecast")
+async def t14(pg, w, errs):
+    await go(pg)
+    w0 = await pg.evaluate("CRM.forecast().weighted")
+    await nav(pg, "deal/d7")
+    await pg.fill("#dform [name=probability]", "90")
+    await click(pg, '#dform button[type=submit]', w)
+    w1 = await pg.evaluate("CRM.forecast().weighted")
+    check(abs((w1 - w0) - 3500 * 0.40) < 0.01, f"weighted moved {w1 - w0}, expected 1400")
+    await nav(pg, "forecast")
+    check(f"${round(w1):,}" in await pg.locator("#k-weighted").inner_text(), "forecast tile not updated")
+
+@test(15, "Google mode (mocked APIs): connect, create Sheet, save, push Calendar event")
+async def t15(pg, w, errs):
+    await pg.add_init_script("""
+      window.__calls = [];
+      window.google = { accounts: { oauth2: { initTokenClient: (o) => ({ requestAccessToken: () => setTimeout(() => o.callback({access_token: 'tok', expires_in: 3600}), 10) }), revoke: () => {} } } };
+      const realFetch = window.fetch;
+      window.fetch = async (url, opts = {}) => {
+        url = String(url);
+        if (!/googleapis\\.com/.test(url)) return realFetch(url, opts);
+        window.__calls.push({url, method: opts.method || 'GET', body: opts.body || '', auth: (opts.headers || {}).Authorization});
+        const J = (o) => new Response(JSON.stringify(o), {status: 200, headers: {'Content-Type': 'application/json'}});
+        if (url.includes('/drive/v3/files')) return J({files: []});
+        if (url.endsWith('/v4/spreadsheets')) return J({spreadsheetId: 'SHEET1'});
+        if (url.includes('values:batchGet')) return J({valueRanges: [{values: [['id','name']]}, {values: []}, {values: []}, {values: []}]});
+        if (url.includes('/calendar/v3/')) return J({id: 'EVT1'});
+        return J({});
+      };
+    """)
+    await pg.goto(BASE + "#/settings"); await pg.wait_for_selector("#view h1")
+    await pg.evaluate("localStorage.setItem('ccc-crm.clientId', JSON.stringify('test.apps.googleusercontent.com'))")
+    await pg.check("input[name=src][value=google]"); await pg.wait_for_timeout(100)
+    # avoid loading the real GSI script: mark it present
+    await pg.evaluate("const s=document.createElement('script'); s.src='https://accounts.google.com/gsi/client'; document.head.appendChild(s)")
+    await click(pg, '[data-act="g-connect"]', w)
+    await pg.wait_for_selector("#modal:not([hidden])", timeout=4000)  # copy-or-empty prompt (device has demo data)
+    await click(pg, '#modal [data-m="cancel"]', w)                   # start empty
+    await pg.wait_for_timeout(200)
+    check("Connected" in await pg.locator("#datasrc").inner_text(), "not shown as connected")
+    calls = await pg.evaluate("window.__calls")
+    check(any(c["url"].endswith("/v4/spreadsheets") and c["method"] == "POST" for c in calls), "sheet not created")
+    check(all(c["auth"] == "Bearer tok" for c in calls), "missing auth header")
+    await nav(pg, "contact/new")
+    await pg.fill("#cform [name=name]", "Sheet Person"); await pg.fill("#cform [name=nextStep]", "Call"); await pg.fill("#cform [name=nextDue]", "2030-01-15")
+    await click(pg, '#cform button[type=submit]', w)
+    await pg.wait_for_timeout(900)
+    calls = await pg.evaluate("window.__calls")
+    put = [c for c in calls if c["method"] == "PUT" and "Contacts" in c["url"]]
+    check(put, "no write to Contacts tab")
+    body = json.loads(put[-1]["body"])
+    check(body["values"][0][0] == "id" and any("Sheet Person" in r for r in body["values"][1:]), "Contacts write missing header or row")
+    await click(pg, '[data-act="cal"]', w); await pg.wait_for_timeout(300)
+    calls = await pg.evaluate("window.__calls")
+    ev = [c for c in calls if "/calendar/v3/" in c["url"] and c["method"] == "POST"]
+    check(ev, "no calendar POST")
+    e = json.loads(ev[-1]["body"])
+    check(e["start"]["dateTime"] == "2030-01-15T09:00:00" and e["end"]["dateTime"] == "2030-01-15T09:15:00", f"times {e['start']} {e['end']}")
+    check(e["reminders"]["overrides"][0] == {"method": "popup", "minutes": 15}, "reminder wrong")
+    s = await state(pg)
+    check(any(c.get("calEventId") == "EVT1" for c in s["contacts"]), "event id not stored")
+
+@test(16, "Contacts list: all shown, search and type filter work")
+async def t16(pg, w, errs):
+    await go(pg, "contacts")
+    check(await pg.locator("#clist a.row").count() == 12, "not 12 contacts")
+    await pg.fill("#cq", "riverbend")
+    check(await pg.locator("#clist a.row").count() == 1, "search 'riverbend' should match 1")
+    await pg.fill("#cq", "plumbing")  # matches company names and the HVAC / plumbing / electrical industry
+    s = await state(pg)
+    exp = sum(1 for c in s["contacts"] if "plumbing" in " ".join([c["name"], c["company"], c["email"], c["tags"], c["industry"], c["phone"]]).lower())
+    check(exp >= 2 and await pg.locator("#clist a.row").count() == exp, f"search 'plumbing' should match {exp} (company + industry)")
+    await pg.fill("#cq", "")
+    await pg.select_option("#ctype", "Referral partner")
+    n = await pg.locator("#clist a.row").count()
+    check(n == 2, f"referral partners {n}")
+
+@test(17, "New contact: name required; text is escaped (no script injection)")
+async def t17(pg, w, errs):
+    await go(pg, "contact/new")
+    await click(pg, '#cform button[type=submit]', w)
+    check((await pg.evaluate("location.hash")) == "#/contact/new", "saved without a name")
+    evil = '<img src=x onerror="window.__xss=1">Evil'
+    await pg.fill("#cform [name=name]", evil); await pg.fill("#cform [name=company]", "Acme & Sons")
+    await pg.select_option("#cform [name=source]", "LinkedIn"); await pg.select_option("#cform [name=industry]", "Retail")
+    await click(pg, '#cform button[type=submit]', w)
+    check(re.match(r"#/contact/\w+", await pg.evaluate("location.hash")) and "new" not in await pg.evaluate("location.hash"), "did not open new contact")
+    check((await pg.locator("#view h1").inner_text()) == evil, "name not shown as plain text")
+    check(await pg.evaluate("window.__xss") is None, "script executed")
+    await nav(pg, "contacts")
+    check(await pg.evaluate("window.__xss") is None, "script executed on list")
+
+@test(18, "Contact page shows lead source, industry, last contact and A&D warning")
+async def t18(pg, w, errs):
+    await go(pg, "contact/c8")
+    check((await pg.input_value("#cform [name=source]")) == "Cold outreach", "lead source")
+    check((await pg.input_value("#cform [name=industry]")) == "Aerospace & defense", "industry")
+    check("Last contacted" in await pg.locator("#view .page-head").inner_text(), "last contacted missing")
+    check(await pg.locator("#adAlert").is_visible(), "A&D alert missing")
+    check("X1b" in await pg.locator("#adAlert").inner_text(), "alert text")
+    await nav(pg, "deal/d7")
+    check("X1b" in await pg.locator("#view .alert").inner_text(), "A&D alert missing on proposal-stage deal")
+
+@test(19, "Edits to a contact persist after reload")
+async def t19(pg, w, errs):
+    await go(pg, "contact/c2")
+    await pg.fill("#cform [name=title]", "Plant Manager"); await pg.fill("#cform [name=tags]", "weld, hot lead")
+    await pg.check("#cform [name=optIn]")
+    await click(pg, '#cform button[type=submit]', w)
+    await pg.reload(); await pg.wait_for_selector("#view h1")
+    check((await pg.input_value("#cform [name=title]")) == "Plant Manager", "title not persisted")
+    check((await pg.input_value("#cform [name=tags]")) == "weld, hot lead", "tags not persisted")
+    check(await pg.is_checked("#cform [name=optIn]"), "opt-in not persisted")
+    check((await pg.input_value("#cform [name=optInDate]")) != "", "opt-in date not auto-filled")
+
+@test(20, "Logging an activity shows it first and updates last contacted")
+async def t20(pg, w, errs):
+    await go(pg, "contact/c6")
+    check("No activity" in await pg.locator("#view .page-head").inner_text(), "precondition")
+    nw = await pg.locator("#actform [name=text]").evaluate("e => e.getBoundingClientRect().width")
+    check(nw >= 180, f"note box too narrow to type in: {nw}px")
+    await pg.select_option("#actform [name=type]", "Call"); await pg.fill("#actform [name=text]", "Left voicemail, will try Friday")
+    await click(pg, '#actform button[type=submit]', w)
+    first = await pg.locator(".log li").first.inner_text()
+    check("Left voicemail" in first and first.startswith("Call"), f"first entry {first}")
+    check("Last contacted" in await pg.locator("#view .page-head").inner_text(), "last contacted not updated")
+
+@test(21, "Next step saves; a past due date shows as overdue")
+async def t21(pg, w, errs):
+    await go(pg, "contact/c12")
+    past = (date.today() - timedelta(days=3)).isoformat()
+    await pg.fill("#nextform [name=nextStep]", "Send referral thank-you"); await pg.fill("#nextform [name=nextDue]", past)
+    await click(pg, '#nextform button[type=submit]', w)
+    c = next(x for x in (await state(pg))["contacts"] if x["id"] == "c12")
+    check(c["nextStep"] == "Send referral thank-you" and c["nextDue"] == past, "next step not saved")
+    check(await pg.locator("#nextform .pill.bad").count() == 1, "overdue badge missing")
+
+@test(22, "Marking a next step done logs it and clears it from follow-ups")
+async def t22(pg, w, errs):
+    await go(pg, "followups")
+    check(await pg.locator('#fu-overdue [data-cid="c3"]').count() == 1, "precondition: c3 overdue")
+    await click(pg, '#fu-overdue [data-act="fu-done"][data-id="c3"]', w)
+    check(await pg.locator('[data-cid="c3"]').count() == 0, "c3 still listed")
+    s = await state(pg)
+    c = next(x for x in s["contacts"] if x["id"] == "c3")
+    check(c["nextStep"] == "" and c["nextDue"] == "", "next step not cleared")
+    check(any(a["contactId"] == "c3" and a["text"].startswith("Done:") for a in s["activities"]), "done not logged")
+
+@test(23, "Calendar file (.ics) has the right date, 9:00 start and 15-min reminder")
+async def t23(pg, w, errs):
+    await go(pg, "contact/c1")
+    due = (await state(pg))["contacts"][0]["nextDue"]
+    name, text = await read_download(pg, lambda: click(pg, '[data-act="cal"]', w))
+    check(name.endswith(".ics"), f"file {name}")
+    check(f"DTSTART:{due.replace('-', '')}T090000" in text, "DTSTART wrong")
+    check(f"DTEND:{due.replace('-', '')}T091500" in text, "DTEND wrong")
+    check("TRIGGER:-PT15M" in text and "SUMMARY:Follow up: Dana Whitfield (Ridgeline Roofing)" in text, "alarm/summary wrong")
+    check(text.startswith("BEGIN:VCALENDAR") and "\r\n" in text, "not a valid iCalendar file")
+
+@test(24, "Follow-ups: overdue / this-week buckets and badge count are right")
+async def t24(pg, w, errs):
+    await go(pg, "followups")
+    ws, we = await pg.evaluate("CRM.weekRange()")
+    t = today()
+    s = await state(pg)
+    od = {c["id"] for c in s["contacts"] if c["nextStep"] and c["nextDue"] and c["nextDue"] < t}
+    wk = {c["id"] for c in s["contacts"] if c["nextStep"] and c["nextDue"] and t <= c["nextDue"] <= we}
+    got_od = set(await pg.locator("#fu-overdue [data-cid]").evaluate_all("els => els.map(e => e.dataset.cid)"))
+    got_wk = set(await pg.locator("#fu-week [data-cid]").evaluate_all("els => els.map(e => e.dataset.cid)"))
+    check(got_od == od, f"overdue {got_od} vs {od}")
+    check(got_wk == wk, f"week {got_wk} vs {wk}")
+    badge = await pg.locator("#fuBadge").inner_text()
+    check(badge == str(len(od) + len(wk)), f"badge {badge}")
+    check(date.fromisoformat(ws).weekday() == 0 and (date.fromisoformat(we) - date.fromisoformat(ws)).days == 6, "week not Mon-Sun")
+
+@test(25, "Follow-ups flags open deals that have no next step")
+async def t25(pg, w, errs):
+    await go(pg, "followups")
+    txt = await pg.locator("#fu-none").inner_text()
+    check("Jorge Alvarez" in txt, "Copperleaf contact with open deal and no next step not flagged")
+    check("Sam Porter" not in txt, "contact without open deal wrongly flagged")
+
+@test(26, "Forecast tiles match an independent calculation")
+async def t26(pg, w, errs):
+    await go(pg, "forecast")
+    s = await state(pg)
+    probs = {"lead": 10, "call": 25, "proposal": 50}
+    val = lambda d: float(d["amount"] or 0) * (float(d["months"] or 12) if d["valueType"] == "retainer" else 1)
+    open_ = [d for d in s["deals"] if d["stage"] in probs]
+    pipe = sum(val(d) for d in open_)
+    wtd = sum(val(d) * (float(d["probability"]) if d["probability"] else probs[d["stage"]]) / 100 for d in open_)
+    won = sum(1 for d in s["deals"] if d["stage"] == "won"); lost = sum(1 for d in s["deals"] if d["stage"] == "lost")
+    check(f"${round(pipe):,}" in await pg.locator("#k-pipeline").inner_text(), f"pipeline expected ${pipe:,.0f}")
+    check(f"${round(wtd):,}" in await pg.locator("#k-weighted").inner_text(), f"weighted expected ${wtd:,.0f}")
+    check(f"{round(100 * won / (won + lost))}%" in await pg.locator("#k-winrate").inner_text(), "win rate")
+    m = date.today().strftime("%Y-%m")
+    wm = sum(val(d) for d in s["deals"] if d["stage"] == "won" and d["closedDate"][:7] == m)
+    check(f"${round(wm):,}" in await pg.locator("#k-wonmonth").inner_text(), f"won this month expected ${wm:,.0f}")
+
+@test(27, "Next-3-months forecast: past-due deals land in the current month")
+async def t27(pg, w, errs):
+    await go(pg, "forecast")
+    f = await pg.evaluate("CRM.forecast()")
+    s = await state(pg)
+    probs = {"lead": 10, "call": 25, "proposal": 50}
+    val = lambda d: float(d["amount"] or 0) * (float(d["months"] or 12) if d["valueType"] == "retainer" else 1)
+    cur = date.today().strftime("%Y-%m")
+    exp_cur = sum(val(d) * (float(d["probability"]) if d["probability"] else probs[d["stage"]]) / 100 for d in s["deals"] if d["stage"] in probs and d["expectedClose"][:7] <= cur)
+    check(abs(f["months"][0]["weighted"] - exp_cur) < 0.01, f"current month {f['months'][0]['weighted']} vs {exp_cur}")
+    check(await pg.locator("#months .bar").count() == 3, "not 3 month bars")
+    fw = await pg.locator("#months .fill").first.evaluate("e => e.getBoundingClientRect().width")
+    tw = await pg.locator("#months .track").first.evaluate("e => e.getBoundingClientRect().width")
+    check(fw > 0 and abs(fw - tw) < 2, f"largest month bar should fill its track: {fw} of {tw}px")
+    stale = await pg.locator("#stale").inner_text()
+    check("Ironwood" in stale, "past-due Ironwood deal not listed")
+
+@test(28, "Contacts CSV: all rows, proper quoting, formula guard")
+async def t28(pg, w, errs):
+    await go(pg, "contact/new")
+    await pg.fill("#cform [name=name]", '=HYPERLINK("http://x","click")'); await pg.fill("#cform [name=company]", 'Smith, "Jr" & Co')
+    await click(pg, '#cform button[type=submit]', w)
+    await nav(pg, "contacts")
+    name, text = await read_download(pg, lambda: click(pg, '[data-act="export-contacts"]', w))
+    check(name.startswith("contacts-") and name.endswith(".csv"), name)
+    check(text.startswith("﻿Name,Company,Title,Email"), "header/BOM wrong")
+    import csv, io
+    rows = list(csv.reader(io.StringIO(text.lstrip("﻿"))))
+    check(len(rows) == 1 + 13, f"rows {len(rows)}")
+    evil = [r for r in rows if "HYPERLINK" in r[0]][0]
+    check(evil[0].startswith("'="), f"formula not guarded: {evil[0]}")
+    check(evil[1] == 'Smith, "Jr" & Co', f"quoting broken: {evil[1]}")
+    check(any(r[0] == "Dana Whitfield" and r[8] == "Referral" and r[9] == "Roofing" for r in rows), "lead source/industry columns")
+
+@test(29, "Deals and activity CSVs export with the right rows")
+async def t29(pg, w, errs):
+    await go(pg, "settings")
+    s = await state(pg)
+    import csv, io
+    name, text = await read_download(pg, lambda: click(pg, '[data-act="export-deals"]', w))
+    rows = list(csv.reader(io.StringIO(text.lstrip("﻿"))))
+    check(name.startswith("deals-") and len(rows) == 1 + len(s["deals"]), f"deals rows {len(rows)}")
+    check(rows[0][:4] == ["Deal", "Contact", "Company", "Stage"] and "Weighted value" in rows[0], "deals header")
+    r4 = [r for r in rows if r[0] == "Tri-State: Monthly retainer"][0]
+    check(r4[rows[0].index("Total value")] == "4800", "retainer total in CSV")
+    name, text = await read_download(pg, lambda: click(pg, '[data-act="export-activities"]', w))
+    rows = list(csv.reader(io.StringIO(text.lstrip("﻿"))))
+    check(name.startswith("activity-") and len(rows) == 1 + len(s["activities"]), f"activity rows {len(rows)}")
+
+@test(30, "Stage names and win chances are editable and drive the forecast")
+async def t30(pg, w, errs):
+    await go(pg, "settings")
+    await pg.fill("#stageform [name=name_call]", "Intro Call"); await pg.fill("#stageform [name=prob_lead]", "20")
+    w0 = await pg.evaluate("CRM.forecast().weighted")
+    await click(pg, '#stageform button[type=submit]', w)
+    await pg.reload(); await pg.wait_for_selector("#view h1")
+    check((await pg.input_value("#stageform [name=name_call]")) == "Intro Call", "stage name not persisted")
+    s = await state(pg)
+    lead = sum(float(d["amount"]) * (float(d["months"] or 12) if d["valueType"] == "retainer" else 1) for d in s["deals"] if d["stage"] == "lead" and not d["probability"])
+    w1 = await pg.evaluate("CRM.forecast().weighted")
+    check(abs((w1 - w0) - lead * 0.10) < 0.01, f"weighted change {w1 - w0} vs {lead * 0.1}")
+    await nav(pg, "board")
+    check("Intro Call" in await pg.locator('.col[data-stage="call"] .col-head').inner_text(), "board header not renamed")
+
+# ------------------------------------------------------------------ runner
+async def main():
+    only = set(int(x) for x in sys.argv[1:]) if len(sys.argv) > 1 else None
+    results = []
+    async with async_playwright() as p:
+        browser = await p.chromium.launch()
+        for tid, name, fn in TESTS:
+            if only and tid not in only: continue
+            row = {"id": tid, "name": name}
+            for wname, opts in WIDTHS.items():
+                ctx = await browser.new_context(accept_downloads=True, **opts)
+                pg = await ctx.new_page()
+                errs = []
+                pg.on("pageerror", lambda e: errs.append(str(e)))
+                pg.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
+                try:
+                    await fn(pg, wname, errs)
+                    row[wname] = "PASS"
+                except Exception as e:
+                    row[wname] = "FAIL: " + (str(e) if isinstance(e, Fail) else traceback.format_exc(limit=2).strip().splitlines()[-1])[:300]
+                if errs and row[wname] == "PASS" and tid != 15:
+                    row[wname] = "FAIL: console errors " + "; ".join(errs)[:200]
+                await ctx.close()
+            results.append(row)
+            print(f"{tid:>2} {row['desktop'][:60]:<60} | {row['phone'][:60]:<60} {name}")
+        await browser.close()
+    json.dump(results, open("/home/claude/qa/results.json", "w"), indent=1)
+    n = sum(1 for r in results if r["desktop"] == "PASS" and r["phone"] == "PASS")
+    print(f"\n{n}/{len(results)} passing at both widths")
+asyncio.run(main())

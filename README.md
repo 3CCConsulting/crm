@@ -1,0 +1,35 @@
+# Small-business CRM (static, Google Workspace–backed)
+
+A pipeline CRM that runs as a static web page (GitHub Pages or any web host) and keeps the data in the user's own Google Sheet and Google Calendar.
+
+- **Pipeline board:** drag deals Lead → Discovery Call → Proposal Sent → Won / Lost. On a phone, drag by the ⠿ handle or use the stage menu on each card. Dropping on Lost asks why.
+- **Contact pages:** details, lead source, industry, referral source, email opt-in, a dated activity log, linked deals, and one **next step** with a due date.
+- **Follow-ups:** what's overdue, what's due this week (Mon–Sun), what's coming up, and open deals with no next step. One tap pushes a follow-up to Google Calendar (9:00, 15 min, pop-up reminder), or downloads an `.ics` file in demo mode.
+- **Forecast:** weighted pipeline (value × win chance), open pipeline, won this month/quarter, win rate, next 3 months by expected close, deals past their close date, lost reasons. Retainers count monthly amount × months.
+- **CSV export:** contacts, deals, activity log. Excel-safe (UTF-8 BOM, formula guard).
+- Works on phones (bottom tab bar, swipeable board) and desktops.
+
+## Files
+| File | What it is |
+|---|---|
+| `index.html` | Page shell |
+| `config.js` | **This copy's settings**: name, logo, colors, stages, dropdown lists, Google Client ID |
+| `config.example.js` | Neutral template settings. Preview with `?config=example` |
+| `app.js` | The app |
+| `google.js` | Google Sheets + Calendar connection |
+| `sample-data.js` | Made-up demo data |
+| `styles.css`, `assets/` | Styling, fonts, logo |
+| `SETUP-GOOGLE.md` | One-time Google setup, step by step |
+
+## Make a copy for another business
+1. Copy this repo (GitHub: **Use this template** or fork) and turn on **Settings → Pages → Deploy from branch → main / root**.
+2. Replace `config.js` with `config.example.js` (keep the name `config.js`), then set `appName`, `businessName`, `storageKey`, `logo`, `theme` colors, `stages` and the dropdown lists.
+3. Follow `SETUP-GOOGLE.md` in **their** Google Workspace account, with **their** Pages address as the authorized origin.
+4. Data stays in their account. Whoever hosts the code never sees it.
+
+## Where data lives
+- **Demo mode:** in the browser on that one device (localStorage). Good for trying it out. Not synced, and clearing the browser wipes it.
+- **Google mode:** a Google Sheet with tabs `Contacts`, `Deals`, `Activities`, `Settings`, created by the app in the user's Drive. Access uses the `drive.file` scope, so the app can only see files it created.
+
+## Tests
+A 30-case Playwright suite runs each case at 1280px and 390px (touch). It covers drag-and-drop, lost reasons, forecast math, follow-up buckets, CSV and `.ics` output, the Google flow against mocked APIs, persistence, and HTML escaping.
