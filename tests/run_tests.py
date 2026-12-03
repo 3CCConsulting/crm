@@ -1,5 +1,5 @@
 """CRM QA suite: 30 test cases, each run at desktop (1280x800) and phone (390x844, touch)."""
-import asyncio, json, re, sys, traceback
+import asyncio, json, re, sys, time, traceback
 from datetime import date, timedelta
 from playwright.async_api import async_playwright
 
@@ -11,6 +11,8 @@ def test(tid, name):
     return deco
 
 class Fail(Exception): pass
+NOTES = []
+def note(x): NOTES.append(str(x))
 def check(cond, msg):
     if not cond: raise Fail(msg)
 
@@ -72,6 +74,7 @@ async def t1(pg, w, errs):
     check(cols == 5, f"expected 5 columns, got {cols}")
     check([n.split(" (")[0] for n in names] == ["Lead", "Discovery Call", "Proposal Sent", "Won", "Lost"], f"column names {names}")
     check(not errs, f"console errors: {errs}")
+    note(f"{cols} columns: " + ", ".join(n.split(" (")[0] for n in names) + f"; console errors: {len(errs)}")
 
 @test(2, "CCC branding: logo shown, Archivo headings, brand navy")
 async def t2(pg, w, errs):
@@ -85,6 +88,7 @@ async def t2(pg, w, errs):
     check(await pg.evaluate("document.fonts.check('800 20px Archivo')"), "Archivo font not loaded")
     ink = await pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--ink').trim()")
     check(ink.upper() == "#1B3A5C", f"--ink {ink}")
+    note(f"logo loaded ({nat}px source width); heading font {ff.split(',')[0]}; brand navy {ink}")
 
 @test(3, "Neutral template config: no logo, own name and colors, no A&D field")
 async def t3(pg, w, errs):
@@ -97,6 +101,7 @@ async def t3(pg, w, errs):
     check(await pg.locator("input[name=adFlag]").count() == 0, "A&D checkbox present in template")
     check(await pg.locator("#adAlert").count() == 0, "A&D alert present in template")
     check(not errs, f"console errors: {errs}")
+    note(f"name 'Tack CRM'; no logo; accent {acc}; A&D checkbox 0; X1b alert 0")
 
 @test(4, "Navigation reaches every page; no sideways page overflow")
 async def t4(pg, w, errs):
@@ -108,8 +113,10 @@ async def t4(pg, w, errs):
         check(await pg.locator(f'.mainnav a[data-nav="{key}"].active').count() == 1, f"{key} not active")
         over = await pg.evaluate("document.documentElement.scrollWidth - innerWidth")
         check(over <= 1, f"{key}: page overflows by {over}px")
+        note(f"{key}: ok, overflow {over}px")
     pos = await pg.evaluate("getComputedStyle(document.querySelector('.mainnav')).position")
     check(pos == ("fixed" if w == "phone" else "static"), f"nav position {pos}")
+    note(f"nav bar {'bottom (fixed)' if pos == 'fixed' else 'top'}")
 
 @test(5, "Column counts and totals match the data")
 async def t5(pg, w, errs):
@@ -121,6 +128,7 @@ async def t5(pg, w, errs):
         head = await pg.locator(f'.col[data-stage="{st}"] .col-head').inner_text()
         check(f"({len(ds)})" in head, f"{st}: count not in '{head}'")
         check(f"${tot:,.0f}" in head, f"{st}: total ${tot:,.0f} not in '{head}'")
+        note(f"{st}: {len(ds)} deals ${tot:,.0f}")
 
 @test(6, "Drag a deal from Lead to Discovery Call")
 async def t6(pg, w, errs):
@@ -129,6 +137,7 @@ async def t6(pg, w, errs):
     s = await state(pg)
     check(next(d for d in s["deals"] if d["id"] == "d3")["stage"] == "call", "d3 not moved to call")
     check(await pg.locator('.col[data-stage="call"] .card[data-id="d3"]').count() == 1, "card not in Discovery Call column")
+    note("d3 saved as Discovery Call; card in that column" + (" (finger drag on grip)" if w == "phone" else " (mouse drag)"))
 
 @test(7, "Dropping on Lost asks for a reason and records it")
 async def t7(pg, w, errs):
@@ -140,6 +149,7 @@ async def t7(pg, w, errs):
     await click(pg, '#modal [data-m="ok"]', w)
     d = next(d for d in (await state(pg))["deals"] if d["id"] == "d4")
     check(d["stage"] == "lost" and d["lostReason"] == "Price" and d["closedDate"] == today(), f"d4 {d['stage']} {d['lostReason']} {d['closedDate']}")
+    note(f"dialog opened; d4 stage={d['stage']}, reason={d['lostReason']}, closed={d['closedDate']}")
 
 @test(8, "Cancelling the lost-reason dialog leaves the deal where it was")
 async def t8(pg, w, errs):
@@ -151,6 +161,7 @@ async def t8(pg, w, errs):
     d = next(d for d in (await state(pg))["deals"] if d["id"] == "d1")
     check(d["stage"] == "proposal", f"d1 stage {d['stage']}")
     check(await pg.locator('.col[data-stage="proposal"] .card[data-id="d1"]').count() == 1, "card left its column")
+    note(f"dialog opened, cancelled; d1 stage={d['stage']}")
 
 @test(9, "Stage menu on a card moves it to Won and stamps the close date")
 async def t9(pg, w, errs):
@@ -160,6 +171,7 @@ async def t9(pg, w, errs):
     d = next(d for d in (await state(pg))["deals"] if d["id"] == "d10")
     check(d["stage"] == "won" and d["closedDate"] == today(), f"d10 {d['stage']} {d['closedDate']}")
     check(await pg.locator('.col[data-stage="won"] .card').count() == before + 1, "Won column count did not go up")
+    note(f"d10 stage={d['stage']}, closed={d['closedDate']}; Won cards {before} -> {before + 1}")
 
 @test(10, "Moving a deal writes an entry to the contact's activity log")
 async def t10(pg, w, errs):
@@ -168,6 +180,7 @@ async def t10(pg, w, errs):
     await nav(pg, "contact/c10")
     first = await pg.locator(".log li").first.inner_text()
     check("Moved" in first and "Proposal Sent" in first, f"latest log entry: {first}")
+    note("latest log: " + " ".join(first.split()))
 
 @test(11, "Tapping or clicking a card opens the deal page")
 async def t11(pg, w, errs):
@@ -175,6 +188,7 @@ async def t11(pg, w, errs):
     await click(pg, '.card[data-id="d2"] .t', w)
     check((await pg.evaluate("location.hash")) == "#/deal/d2", "did not navigate to deal")
     check("Bluegrass" in await pg.locator("#view h1").inner_text(), "wrong deal page")
+    note("opened #/deal/d2: " + await pg.locator("#view h1").inner_text())
 
 @test(12, "New deal form validates, then creates the deal on the board")
 async def t12(pg, w, errs):
@@ -192,6 +206,7 @@ async def t12(pg, w, errs):
     check(len(d) == 1 and d[0]["stage"] == "call" and d[0]["amount"] == "1234", "deal not saved correctly")
     check((await pg.evaluate("location.hash")) == "#/board", "did not return to board")
     check(await pg.locator(f'.col[data-stage="call"] .card[data-id="{d[0]["id"]}"]').count() == 1, "not shown in column")
+    note(f"empty submit: {n0} -> {n0} deals; saved: stage={d[0]['stage']}, amount={d[0]['amount']}; shown in Discovery Call")
 
 @test(13, "Retainer deal: months field appears and value = monthly x months")
 async def t13(pg, w, errs):
@@ -205,6 +220,7 @@ async def t13(pg, w, errs):
     v = await pg.evaluate(f"CRM.dealValue(CRM.state.deals.find(x => x.id === '{d['id']}'))")
     check(v == 1500, f"value {v}")
     check("$1,500" in await pg.locator(f'.card[data-id="{d["id"]}"]').inner_text(), "card does not show $1,500")
+    note(f"months field shown for retainer only; value ${v:,.0f}; card shows $1,500")
 
 @test(14, "Win-chance override on a deal changes the weighted forecast")
 async def t14(pg, w, errs):
@@ -217,6 +233,7 @@ async def t14(pg, w, errs):
     check(abs((w1 - w0) - 3500 * 0.40) < 0.01, f"weighted moved {w1 - w0}, expected 1400")
     await nav(pg, "forecast")
     check(f"${round(w1):,}" in await pg.locator("#k-weighted").inner_text(), "forecast tile not updated")
+    note(f"weighted ${w0:,.2f} -> ${w1:,.2f} (change ${w1 - w0:,.2f}, expected $1,400.00)")
 
 @test(15, "Google mode (mocked APIs): connect, create Sheet, save, push Calendar event")
 async def t15(pg, w, errs):
@@ -267,6 +284,7 @@ async def t15(pg, w, errs):
     check(e["reminders"]["overrides"][0] == {"method": "popup", "minutes": 15}, "reminder wrong")
     s = await state(pg)
     check(any(c.get("calEventId") == "EVT1" for c in s["contacts"]), "event id not stored")
+    note(f"{len(calls)} API calls, all with token; sheet created; Contacts write {len(body['values']) - 1} row(s) + header; event {e['start']['dateTime']} to {e['end']['dateTime']}, popup 15 min; event id saved")
 
 @test(16, "Contacts list: all shown, search and type filter work")
 async def t16(pg, w, errs):
@@ -282,6 +300,7 @@ async def t16(pg, w, errs):
     await pg.select_option("#ctype", "Referral partner")
     n = await pg.locator("#clist a.row").count()
     check(n == 2, f"referral partners {n}")
+    note(f"12 shown; 'riverbend' 1; 'plumbing' {exp}; Referral partner filter {n}")
 
 @test(17, "New contact: name required; text is escaped (no script injection)")
 async def t17(pg, w, errs):
@@ -297,6 +316,7 @@ async def t17(pg, w, errs):
     check(await pg.evaluate("window.__xss") is None, "script executed")
     await nav(pg, "contacts")
     check(await pg.evaluate("window.__xss") is None, "script executed on list")
+    note("empty name blocked; HTML name shown as plain text; script never ran (page and list)")
 
 @test(18, "Contact page shows lead source, industry, last contact and A&D warning")
 async def t18(pg, w, errs):
@@ -308,6 +328,7 @@ async def t18(pg, w, errs):
     check("X1b" in await pg.locator("#adAlert").inner_text(), "alert text")
     await nav(pg, "deal/d7")
     check("X1b" in await pg.locator("#view .alert").inner_text(), "A&D alert missing on proposal-stage deal")
+    note("source=Cold outreach; industry=Aerospace & defense; last contacted shown; X1b alert on contact and deal")
 
 @test(19, "Edits to a contact persist after reload")
 async def t19(pg, w, errs):
@@ -320,6 +341,7 @@ async def t19(pg, w, errs):
     check((await pg.input_value("#cform [name=tags]")) == "weld, hot lead", "tags not persisted")
     check(await pg.is_checked("#cform [name=optIn]"), "opt-in not persisted")
     check((await pg.input_value("#cform [name=optInDate]")) != "", "opt-in date not auto-filled")
+    note("after reload: title=Plant Manager; tags=weld, hot lead; opt-in on; opt-in date " + await pg.input_value("#cform [name=optInDate]"))
 
 @test(20, "Logging an activity shows it first and updates last contacted")
 async def t20(pg, w, errs):
@@ -332,6 +354,7 @@ async def t20(pg, w, errs):
     first = await pg.locator(".log li").first.inner_text()
     check("Left voicemail" in first and first.startswith("Call"), f"first entry {first}")
     check("Last contacted" in await pg.locator("#view .page-head").inner_text(), "last contacted not updated")
+    note(f"note box {nw:.0f}px; first entry: " + " ".join(first.split())[:60])
 
 @test(21, "Next step saves; a past due date shows as overdue")
 async def t21(pg, w, errs):
@@ -342,6 +365,7 @@ async def t21(pg, w, errs):
     c = next(x for x in (await state(pg))["contacts"] if x["id"] == "c12")
     check(c["nextStep"] == "Send referral thank-you" and c["nextDue"] == past, "next step not saved")
     check(await pg.locator("#nextform .pill.bad").count() == 1, "overdue badge missing")
+    note(f"saved due {past}; overdue badge shown")
 
 @test(22, "Marking a next step done logs it and clears it from follow-ups")
 async def t22(pg, w, errs):
@@ -353,6 +377,7 @@ async def t22(pg, w, errs):
     c = next(x for x in s["contacts"] if x["id"] == "c3")
     check(c["nextStep"] == "" and c["nextDue"] == "", "next step not cleared")
     check(any(a["contactId"] == "c3" and a["text"].startswith("Done:") for a in s["activities"]), "done not logged")
+    note("c3 removed from list; next step cleared; 'Done:' logged")
 
 @test(23, "Calendar file (.ics) has the right date, 9:00 start and 15-min reminder")
 async def t23(pg, w, errs):
@@ -364,6 +389,7 @@ async def t23(pg, w, errs):
     check(f"DTEND:{due.replace('-', '')}T091500" in text, "DTEND wrong")
     check("TRIGGER:-PT15M" in text and "SUMMARY:Follow up: Dana Whitfield (Ridgeline Roofing)" in text, "alarm/summary wrong")
     check(text.startswith("BEGIN:VCALENDAR") and "\r\n" in text, "not a valid iCalendar file")
+    note(f"{name}: DTSTART {due.replace('-', '')}T090000, DTEND T091500, TRIGGER -PT15M")
 
 @test(24, "Follow-ups: overdue / this-week buckets and badge count are right")
 async def t24(pg, w, errs):
@@ -380,6 +406,7 @@ async def t24(pg, w, errs):
     badge = await pg.locator("#fuBadge").inner_text()
     check(badge == str(len(od) + len(wk)), f"badge {badge}")
     check(date.fromisoformat(ws).weekday() == 0 and (date.fromisoformat(we) - date.fromisoformat(ws)).days == 6, "week not Mon-Sun")
+    note(f"week {ws} to {we}; overdue {sorted(od)}; this week {sorted(wk)}; badge {badge}")
 
 @test(25, "Follow-ups flags open deals that have no next step")
 async def t25(pg, w, errs):
@@ -387,6 +414,7 @@ async def t25(pg, w, errs):
     txt = await pg.locator("#fu-none").inner_text()
     check("Jorge Alvarez" in txt, "Copperleaf contact with open deal and no next step not flagged")
     check("Sam Porter" not in txt, "contact without open deal wrongly flagged")
+    note("Jorge Alvarez flagged; Sam Porter (no open deal) not flagged")
 
 @test(26, "Forecast tiles match an independent calculation")
 async def t26(pg, w, errs):
@@ -404,6 +432,7 @@ async def t26(pg, w, errs):
     m = date.today().strftime("%Y-%m")
     wm = sum(val(d) for d in s["deals"] if d["stage"] == "won" and d["closedDate"][:7] == m)
     check(f"${round(wm):,}" in await pg.locator("#k-wonmonth").inner_text(), f"won this month expected ${wm:,.0f}")
+    note(f"pipeline ${pipe:,.0f}; weighted ${wtd:,.0f}; win rate {round(100 * won / (won + lost))}%; won this month ${wm:,.0f}: all match tiles")
 
 @test(27, "Next-3-months forecast: past-due deals land in the current month")
 async def t27(pg, w, errs):
@@ -421,6 +450,7 @@ async def t27(pg, w, errs):
     check(fw > 0 and abs(fw - tw) < 2, f"largest month bar should fill its track: {fw} of {tw}px")
     stale = await pg.locator("#stale").inner_text()
     check("Ironwood" in stale, "past-due Ironwood deal not listed")
+    note(f"current month ${f['months'][0]['weighted']:,.2f} (expected ${exp_cur:,.2f}); largest bar {fw:.0f}/{tw:.0f}px; Ironwood listed past due")
 
 @test(28, "Contacts CSV: all rows, proper quoting, formula guard")
 async def t28(pg, w, errs):
@@ -438,6 +468,7 @@ async def t28(pg, w, errs):
     check(evil[0].startswith("'="), f"formula not guarded: {evil[0]}")
     check(evil[1] == 'Smith, "Jr" & Co', f"quoting broken: {evil[1]}")
     check(any(r[0] == "Dana Whitfield" and r[8] == "Referral" and r[9] == "Roofing" for r in rows), "lead source/industry columns")
+    note(f"{name}: {len(rows) - 1} rows; formula cell exported as {evil[0][:14]}...; company kept as {evil[1]}")
 
 @test(29, "Deals and activity CSVs export with the right rows")
 async def t29(pg, w, errs):
@@ -453,6 +484,7 @@ async def t29(pg, w, errs):
     name, text = await read_download(pg, lambda: click(pg, '[data-act="export-activities"]', w))
     rows = list(csv.reader(io.StringIO(text.lstrip("﻿"))))
     check(name.startswith("activity-") and len(rows) == 1 + len(s["activities"]), f"activity rows {len(rows)}")
+    note(f"deals CSV {len(s['deals'])} rows, retainer total 4800; activity CSV {len(rows) - 1} rows")
 
 @test(30, "Stage names and win chances are editable and drive the forecast")
 async def t30(pg, w, errs):
@@ -468,6 +500,7 @@ async def t30(pg, w, errs):
     check(abs((w1 - w0) - lead * 0.10) < 0.01, f"weighted change {w1 - w0} vs {lead * 0.1}")
     await nav(pg, "board")
     check("Intro Call" in await pg.locator('.col[data-stage="call"] .col-head').inner_text(), "board header not renamed")
+    note(f"'Intro Call' kept after reload and on board; weighted change ${w1 - w0:,.2f} (expected ${lead * 0.1:,.2f})")
 
 # ------------------------------------------------------------------ runner
 async def main():
@@ -484,6 +517,7 @@ async def main():
                 errs = []
                 pg.on("pageerror", lambda e: errs.append(str(e)))
                 pg.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
+                NOTES.clear(); t0 = time.time()
                 try:
                     await fn(pg, wname, errs)
                     row[wname] = "PASS"
@@ -491,6 +525,7 @@ async def main():
                     row[wname] = "FAIL: " + (str(e) if isinstance(e, Fail) else traceback.format_exc(limit=2).strip().splitlines()[-1])[:300]
                 if errs and row[wname] == "PASS" and tid != 15:
                     row[wname] = "FAIL: console errors " + "; ".join(errs)[:200]
+                row[wname + "_actual"] = "; ".join(NOTES); row[wname + "_secs"] = round(time.time() - t0, 1)
                 await ctx.close()
             results.append(row)
             print(f"{tid:>2} {row['desktop'][:60]:<60} | {row['phone'][:60]:<60} {name}")
