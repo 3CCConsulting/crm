@@ -45,7 +45,7 @@ window.CRM_CONFIG = {
   // Google Workspace connection. Paste the OAuth Client ID from SETUP-GOOGLE.md here
   // (or in Settings inside the app).
   google: {
-    clientId: "",
+    clientId: "431209583588-4bmmbdk5lbb5l6dnsi41u51gh9snkfa6.apps.googleusercontent.com",
     sheetName: "CCC CRM Data"
   }
 };
