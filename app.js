@@ -71,6 +71,24 @@
     else { S[table][i] = { ...S[table][i], ...obj, updatedAt: now }; obj = S[table][i]; }
     persist(table); return obj;
   }
+  // Rows typed straight into the Sheet may have a blank or repeated id. Give each one a unique id
+  // (and blank timestamps a value) so it can be opened and edited; returns the tables that changed.
+  function fixSheetIds() {
+    const now = new Date().toISOString(), changed = [];
+    ["contacts", "deals", "activities"].forEach(t => {
+      const seen = new Set(); let fixed = false;
+      S[t].forEach(r => {
+        const id = String(r.id || "").trim();
+        if (!id || seen.has(id)) { do { r.id = uid(); } while (seen.has(r.id)); fixed = true; }
+        else if (id !== r.id) { r.id = id; fixed = true; }
+        seen.add(r.id);
+        if (SCHEMA[t].includes("createdAt") && !r.createdAt) { r.createdAt = now; fixed = true; }
+        if (SCHEMA[t].includes("updatedAt") && !r.updatedAt) { r.updatedAt = now; fixed = true; }
+      });
+      if (fixed) changed.push(t);
+    });
+    return changed;
+  }
   function removeRow(table, id) { S[table] = S[table].filter(x => x.id !== id); persist(table); }
   function logActivity(contactId, type, text) {
     const a = { id: uid(), contactId, date: new Date().toISOString(), type, text };
@@ -646,6 +664,7 @@
     const wasDemo = local.get("data", null);
     S = { contacts: data.contacts, deals: data.deals, activities: data.activities, settings: data.settings || {} };
     googleReady = true; lastLoad = Date.now();
+    fixSheetIds().forEach(persist);
     $("#banner").hidden = true;
     if (data.created && interactive && wasDemo && wasDemo.contacts && wasDemo.contacts.length) {
       const copy = await modal(`<h2>New Google Sheet created</h2><p>Start with an empty CRM, or copy what's on this device into it?</p><div class="actions"><button class="btn" data-m="cancel">Start empty</button><button class="btn primary" data-m="ok">Copy this device's data</button></div>`);

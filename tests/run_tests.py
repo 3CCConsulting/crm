@@ -1,4 +1,4 @@
-"""CRM QA suite: 30 test cases, each run at desktop (1280x800) and phone (390x844, touch)."""
+"""CRM QA suite: 31 test cases, each run at desktop (1280x800) and phone (390x844, touch)."""
 import asyncio, json, re, sys, time, traceback
 from datetime import date, timedelta
 from playwright.async_api import async_playwright
@@ -502,6 +502,50 @@ async def t30(pg, w, errs):
     check("Intro Call" in await pg.locator('.col[data-stage="call"] .col-head').inner_text(), "board header not renamed")
     note(f"'Intro Call' kept after reload and on board; weighted change ${w1 - w0:,.2f} (expected ${lead * 0.1:,.2f})")
 
+@test(31, "Google mode (mocked APIs): rows typed into the Sheet with blank or repeated ids get unique ids")
+async def t31(pg, w, errs):
+    await pg.add_init_script("""
+      window.__calls = [];
+      window.google = { accounts: { oauth2: { initTokenClient: (o) => ({ requestAccessToken: () => setTimeout(() => o.callback({access_token: 'tok', expires_in: 3600}), 10) }), revoke: () => {} } } };
+      const realFetch = window.fetch;
+      window.fetch = async (url, opts = {}) => {
+        url = String(url);
+        if (!/googleapis\\.com/.test(url)) return realFetch(url, opts);
+        window.__calls.push({url, method: opts.method || 'GET', body: opts.body || ''});
+        const J = (o) => new Response(JSON.stringify(o), {status: 200, headers: {'Content-Type': 'application/json'}});
+        if (url.includes('/drive/v3/files')) return J({files: [{id: 'SHEET1'}]});
+        if (url.includes('values:batchGet')) return J({valueRanges: [
+          {values: [['id','name','company','createdAt','updatedAt'], ['', 'Blank Id', 'Hand Co', '', ''], ['dup1', 'First Dup', 'A Co', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z'], ['dup1', 'Second Dup', 'B Co', '', ''], ['ok1', 'Good Row', 'C Co', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z']]},
+          {values: []}, {values: []}, {values: []}]});
+        return J({});
+      };
+    """)
+    await pg.goto(BASE + "#/settings"); await pg.wait_for_selector("#view h1")
+    await pg.evaluate("localStorage.setItem('ccc-crm.clientId', JSON.stringify('test.apps.googleusercontent.com')); localStorage.removeItem('ccc-crm.data')")
+    await pg.check("input[name=src][value=google]"); await pg.wait_for_timeout(100)
+    await pg.evaluate("const s=document.createElement('script'); s.src='https://accounts.google.com/gsi/client'; document.head.appendChild(s)")
+    await click(pg, '[data-act="g-connect"]', w)
+    await pg.wait_for_timeout(1200)
+    s = await state(pg)
+    ids = [c["id"] for c in s["contacts"]]
+    check(len(s["contacts"]) == 4, f"expected 4 contacts, got {len(s['contacts'])}")
+    check(all(ids) and len(set(ids)) == 4, f"ids not unique/non-blank: {ids}")
+    byname = {c["name"]: c for c in s["contacts"]}
+    check(byname["First Dup"]["id"] == "dup1" and byname["Good Row"]["id"] == "ok1", "existing good ids were changed")
+    check(byname["Good Row"]["createdAt"] == "2026-12-01T00:00:00Z", "good row timestamp changed")
+    check(all(c["createdAt"] and c["updatedAt"] for c in s["contacts"]), "blank timestamps not filled")
+    for name in ("Blank Id", "Second Dup"):
+        await nav(pg, "contact/" + byname[name]["id"]); await pg.wait_for_timeout(150)
+        check(name in await pg.locator("#view h1").inner_text(), f"{name} page did not open")
+    calls = await pg.evaluate("window.__calls")
+    put = [c for c in calls if c["method"] == "PUT" and "Contacts" in c["url"]]
+    check(len(put) == 1, f"expected 1 write-back to Contacts, got {len(put)}")
+    rows = json.loads(put[0]["body"])["values"]
+    sheet_ids = [r[0] for r in rows[1:]]
+    check(sorted(sheet_ids) == sorted(ids), "sheet write-back ids differ from app")
+    check(not any(c["method"] == "PUT" and ("Deals" in c["url"] or "Activities" in c["url"]) for c in calls), "unchanged tabs were rewritten")
+    note(f"4 rows loaded (1 blank id, 2 sharing 'dup1', 1 good); ids after load {ids}; good ids and timestamps kept; both fixed rows opened; 1 write-back to Contacts, none to Deals/Activities")
+
 # ------------------------------------------------------------------ runner
 async def main():
     only = set(int(x) for x in sys.argv[1:]) if len(sys.argv) > 1 else None
@@ -523,7 +567,7 @@ async def main():
                     row[wname] = "PASS"
                 except Exception as e:
                     row[wname] = "FAIL: " + (str(e) if isinstance(e, Fail) else traceback.format_exc(limit=2).strip().splitlines()[-1])[:300]
-                if errs and row[wname] == "PASS" and tid != 15:
+                if errs and row[wname] == "PASS" and tid not in (15, 31):  # Google-mock tests load a stand-in GSI script tag that 404s
                     row[wname] = "FAIL: console errors " + "; ".join(errs)[:200]
                 row[wname + "_actual"] = "; ".join(NOTES); row[wname + "_secs"] = round(time.time() - t0, 1)
                 await ctx.close()
