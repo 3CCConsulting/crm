@@ -51,6 +51,9 @@
     ? { get: () => { try { return JSON.parse(sessionStorage.getItem(K("demodata")) || "null"); } catch (e) { return null; } },
         set: v => { try { sessionStorage.setItem(K("demodata"), JSON.stringify(v)); } catch (e) {} } }
     : { get: () => local.get("data", null), set: v => local.set("data", v) };
+  // CRM-009: tick contacts on the Contacts page and delete them in one go. Phase 1: demo data only.
+  const bulkOn = () => source() === "demo";
+  const sel = new Set();
   const demoLabel = () => demoTab ? "Demo (this tab only)" : "Saved on this device";
   const clientId = () => local.get("clientId", "") || (C.google && C.google.clientId) || "";
   let googleReady = false, lastLoad = 0;
@@ -96,6 +99,19 @@
       if (fixed) changed.push(t);
     });
     return changed;
+  }
+  function updateBulkBar() {
+    const bar = $("#bulkbar"); if (!bar) return;
+    bar.hidden = sel.size === 0; $("#selCount").textContent = `${sel.size} selected`;
+    const all = $("#selAll"); if (all) all.checked = sel.size > 0 && sel.size === document.querySelectorAll("[data-sel]").length;
+  }
+  function deleteContacts(ids) {
+    const gone = new Set(ids);
+    S.contacts.filter(c => gone.has(c.id)).forEach(c => removeCalEvent(c.calEventId));
+    S.contacts = S.contacts.filter(c => !gone.has(c.id));
+    S.deals = S.deals.filter(d => !gone.has(d.contactId));
+    S.activities = S.activities.filter(x => !gone.has(x.contactId));
+    persist("contacts"); persist("deals"); persist("activities");
   }
   function removeRow(table, id) { S[table] = S[table].filter(x => x.id !== id); persist(table); }
   function logActivity(contactId, type, text) {
@@ -327,6 +343,7 @@
       <div class="actions"><button class="btn" data-act="export-contacts">Export CSV</button><a class="btn cta" href="#/contact/new">+ New contact</a></div></div>
       <div class="toolbar"><input type="search" id="cq" placeholder="Search name, company, industry, email, tag…" value="${esc(q)}" aria-label="Search contacts">
         <select id="ctype" aria-label="Filter by type">${options(C.contactTypes, tf, "All types")}</select></div>
+      ${bulkOn() ? `<div class="bulkbar" id="bulkbar" hidden><span id="selCount"></span><button class="btn danger small" data-act="bulk-del">Delete selected</button><button class="btn small" data-act="bulk-clear">Clear</button></div>` : ""}
       <div class="list" id="clist">${contactRows(q, tf)}</div>`;
   };
   function contactRows(q, tf) {
@@ -335,11 +352,17 @@
       .sort((a, b) => (a.name || "").localeCompare(b.name || ""));
     if (!rows.length) return `<div class="empty">No contacts match.</div>`;
     const t = today();
-    return `<div class="row head"><span>Name</span><span>Company</span><span>Type</span><span class="c-ind">Industry</span><span>Next step</span><span>Last contact</span></div>` +
+    const bulk = bulkOn();
+    if (bulk) { const shown = new Set(rows.map(c => c.id)); [...sel].forEach(id => { if (!shown.has(id)) sel.delete(id); }); }
+    const head = `<div class="row head"><span>Name</span><span>Company</span><span>Type</span><span class="c-ind">Industry</span><span>Next step</span><span>Last contact</span></div>`;
+    const wrap = (c, html) => bulk ? `<div class="sel-row${c ? "" : " head"}"><label class="sel">${c
+      ? `<input type="checkbox" data-sel="${esc(c.id)}" ${sel.has(c.id) ? "checked" : ""} aria-label="Select ${esc(c.name)}">`
+      : `<input type="checkbox" id="selAll" ${sel.size && sel.size === rows.length ? "checked" : ""} aria-label="Select all shown"><span class="sel-txt">Select all</span>`}</label>${html}</div>` : html;
+    return wrap(null, head) +
       rows.map(c => {
         const lc = lastContacted(c.id);
         const due = c.nextStep && isYmd(c.nextDue) ? `<span class="pill ${c.nextDue < t ? "bad" : "warn"}">${fmtDate(c.nextDue)}</span> ${esc(c.nextStep)}` : `<span class="muted">—</span>`;
-        return `<a class="row" href="#/contact/${esc(c.id)}" data-cid="${esc(c.id)}"><span class="name">${esc(c.name)}</span><span>${esc(c.company)}</span><span class="c-type"><span class="pill">${esc(c.type || "—")}</span></span><span class="c-ind">${esc(c.industry)}</span><span>${due}</span><span class="muted">${lc ? "Last contact " + fmtDate(lc.slice(0, 10)) : "No activity yet"}</span></a>`;
+        return wrap(c, `<a class="row" href="#/contact/${esc(c.id)}" data-cid="${esc(c.id)}"><span class="name">${esc(c.name)}</span><span>${esc(c.company)}</span><span class="c-type"><span class="pill">${esc(c.type || "—")}</span></span><span class="c-ind">${esc(c.industry)}</span><span>${due}</span><span class="muted">${lc ? "Last contact " + fmtDate(lc.slice(0, 10)) : "No activity yet"}</span></a>`);
       }).join("");
   }
 
@@ -584,6 +607,12 @@
       const id = act === "fu-cal" ? b.dataset.id : a;
       if (act === "cal") { const f = $("#nextform"); const d = Object.fromEntries(new FormData(f)); const c = contactById(id); if (d.nextStep !== c.nextStep || d.nextDue !== c.nextDue) { if (d.nextStep && !d.nextDue) { toast("Pick a due date"); return; } upsert("contacts", { id, nextStep: d.nextStep.trim(), nextDue: d.nextDue }); } }
       await pushToCalendar(contactById(id)); if (act === "cal") render();
+    } else if (act === "bulk-clear") { sel.clear(); $("#clist").innerHTML = contactRows($("#cq").value, $("#ctype").value); updateBulkBar();
+    } else if (act === "bulk-del") {
+      const ids = [...sel].filter(id => contactById(id)); if (!ids.length) return;
+      const n = ids.length, what = n === 1 ? "1 contact" : `${n} contacts`;
+      if (!(await confirmBox(`Delete ${what}?`, `This removes ${what}, their deals and activity log${source() === "google" ? " from your Google Sheet, and their follow-up calendar events" : ""}. It can't be undone.`))) return;
+      deleteContacts(ids); sel.clear(); toast(`Deleted ${what}`); render();
     } else if (act === "del-contact") {
       const c = contactById(a); if (!(await confirmBox("Delete contact?", `This removes ${c.name}, their deals and activity log. It can't be undone.`))) return;
       S.deals = S.deals.filter(d => d.contactId !== a); S.activities = S.activities.filter(x => x.contactId !== a);
@@ -603,6 +632,8 @@
   document.addEventListener("change", e => {
     const t = e.target;
     if (t.matches("select.move")) { moveDeal(t.dataset.move, t.value); return; }
+    if (t.matches("[data-sel]")) { t.checked ? sel.add(t.dataset.sel) : sel.delete(t.dataset.sel); updateBulkBar(); return; }
+    if (t.id === "selAll") { document.querySelectorAll("[data-sel]").forEach(cb => { cb.checked = t.checked; t.checked ? sel.add(cb.dataset.sel) : sel.delete(cb.dataset.sel); }); updateBulkBar(); return; }
     if (t.id === "ctype") { local.set("ctype", t.value); $("#clist").innerHTML = contactRows($("#cq").value, t.value); }
     if (t.name === "valueType" && t.form && t.form.id === "dform") {
       const r = t.value === "retainer"; $("#monthsWrap").hidden = !r; $("#amtLbl").textContent = r ? "Monthly amount ($)" : "Amount ($)";

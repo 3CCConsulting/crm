@@ -1,4 +1,4 @@
-"""CRM QA suite: 34 test cases, each run at desktop (1280x800) and phone (390x844, touch)."""
+"""CRM QA suite: 35 test cases, each run at desktop (1280x800) and phone (390x844, touch)."""
 import asyncio, json, re, sys, time, traceback
 from datetime import date, timedelta
 from playwright.async_api import async_playwright
@@ -711,6 +711,40 @@ async def t34(pg, w, errs):
     await d2.close()
     note(f"{len(s['contacts'])} contacts, {len(s['deals'])} deals in all 5 stages; follow-ups {len(fu['overdue'])} overdue / {len(fu['week'])} this week / {len(fu['later'])} later; "
          f"{len({c['source'] for c in s['contacts']})} lead sources, {len({c['industry'] for c in s['contacts']})} industries; 0 Google calls from demo tab; saved source still google; live tab unchanged; new demo tab fresh")
+
+@test(35, "Contacts page bulk delete (demo data): tick rows or select all shown, confirm, deals and activity go too")
+async def t35(pg, w, errs):
+    await pg.goto(BASE + "?demo#/contacts"); await pg.wait_for_selector("#view h1")
+    s0 = await state(pg); n0 = len(s0["contacts"])
+    check(await pg.locator("#bulkbar").is_hidden(), "bulk bar showing before anything is ticked")
+    # 1. Tick two rows (checkboxes, not the row links)
+    await click(pg, '[data-sel="c1"]', w); await click(pg, '[data-sel="c4"]', w)
+    check(pg.url.endswith("#/contacts"), "ticking a box opened the contact")
+    check("2 selected" in await pg.locator("#selCount").inner_text(), "count not shown")
+    await click(pg, '[data-act="bulk-del"]', w)
+    check("Delete 2 contacts?" in await pg.locator("#modal").inner_text(), "confirm does not name the count")
+    await click(pg, '#modal [data-m="ok"]', w); await pg.wait_for_timeout(200)
+    s1 = await state(pg); ids1 = {c["id"] for c in s1["contacts"]}
+    check(len(s1["contacts"]) == n0 - 2 and not ({"c1", "c4"} & ids1), "c1/c4 not deleted")
+    check(not any(d["contactId"] in ("c1", "c4") for d in s1["deals"]) and not any(a["contactId"] in ("c1", "c4") for a in s1["activities"]), "deals/activity left behind")
+    check(await pg.locator("#clist a.row").count() == n0 - 2, "list not refreshed")
+    # 2. Cancel keeps everything
+    await click(pg, '[data-sel="c2"]', w); await click(pg, '[data-act="bulk-del"]', w); await click(pg, '#modal [data-m="cancel"]', w); await pg.wait_for_timeout(150)
+    check(len((await state(pg))["contacts"]) == n0 - 2, "cancel deleted something")
+    await click(pg, '[data-act="bulk-clear"]', w)
+    check(await pg.locator("#bulkbar").is_hidden() and await pg.locator('[data-sel]:checked').count() == 0, "clear did not untick")
+    # 3. Select all applies to the filtered list only
+    await pg.fill("#cq", "plumbing"); await pg.wait_for_timeout(150)
+    shown = await pg.locator("[data-sel]").evaluate_all("els => els.map(e => e.dataset.sel)")
+    await click(pg, '#selAll', w)
+    check(f"{len(shown)} selected" in await pg.locator("#selCount").inner_text(), "select all count wrong")
+    await click(pg, '[data-act="bulk-del"]', w); await click(pg, '#modal [data-m="ok"]', w); await pg.wait_for_timeout(200)
+    s2 = await state(pg)
+    check(len(s2["contacts"]) == n0 - 2 - len(shown) and not (set(shown) & {c["id"] for c in s2["contacts"]}), "select-all deleted the wrong set")
+    # 4. Not offered on a Google-connected CRM yet (phase 1)
+    await pg.goto(BASE + "#/contacts"); await pg.evaluate("localStorage.setItem('ccc-crm.source', JSON.stringify('google'))"); await pg.reload(); await pg.wait_for_selector("#view h1, #view .empty")
+    check(await pg.locator("[data-sel]").count() == 0, "bulk delete shown in Google mode")
+    note(f"ticked c1+c4 -> confirm 'Delete 2 contacts?' -> {n0}->{n0 - 2} contacts, their deals/activity gone; cancel kept all; clear unticked; filter 'plumbing' + select all -> {len(shown)} more deleted ({', '.join(shown)}); no checkboxes in Google mode")
 
 # ------------------------------------------------------------------ runner
 async def main():

@@ -12,6 +12,14 @@ _(none)_
 
 ## Testing
 
+### CRM-009 · Feature · M — Delete contacts from the Contacts list (phase 1: demo data)
+As Sarah, I want to tick contacts on the Contacts page (or select all shown) and delete them without opening each one.
+- [x] A checkbox on each row (doesn't open the contact) and Select all, which covers only the rows the search/filter shows.
+- [x] A bar shows "N selected" with Delete selected and Clear; the confirm names the count; Cancel deletes nothing.
+- [x] Deleting removes the contacts' deals and activity too.
+- [x] Phase 1: only with demo data (the `?demo` link or the demo data source). Not shown on a Google-connected CRM yet (CRM-009b).
+- Passes 35/35 at both widths (test 35). Waiting on Sarah's check in the `?demo` window.
+
 ### CRM-010 · Feature · S — Demo data for videos and screenshots
 As Sarah, I want a realistic, made-up data set I can open on demand to demo the CRM to prospects, without touching my live Sheet or Calendar.
 - [x] 12–15 fictional contacts, deals in all five stages, a mix of lead sources and industries, no real people or client names.
@@ -23,21 +31,19 @@ As Sarah, I want a realistic, made-up data set I can open on demand to demo the 
 
 ## Ready
 
-_(none)_
-
-## Backlog
-
-### CRM-009 · Feature · M — Delete contacts from the Contacts list
-As Sarah, I want to tick contacts on the Contacts page (or select all) and delete them without opening each one, so I can clear test or demo data quickly.
-- Raised 2026-12-05. Needs Sarah's OK.
-- Proposed: a checkbox on each row plus "Select all (filtered)", a Delete selected button with a confirm that names the count; deletes their deals, activity and calendar events (same as single delete). Works on phone.
-- Note: on a Google-connected CRM this deletes rows from the live Sheet, so the confirm must be clear. For demo resets, the `?demo` link (CRM-010) already starts fresh.
-
 ### CRM-008 · Feature · S — Pick a time for a follow-up
 As Sarah, I want to set the time of a follow-up, not just the date, so calendar events land when I'll actually make the call.
-- Raised 2026-12-05. Today every follow-up event is 9:00 AM (config `calendar.eventTime`).
-- Proposed: an optional time box next to Due; blank keeps 9:00. Adds a `nextTime` column to the Contacts tab, so it needs Sarah's OK (charter: Sheet column change).
+- Approved 2026-12-05. Raised 2026-12-05. Today every follow-up event is 9:00 AM (config `calendar.eventTime`).
+- Proposed: an optional time box next to Due; blank keeps 9:00. Adds a `nextTime` column to the Contacts tab, added at the end of the tab so existing columns don't move.
 - Acceptance: time shows on the contact and Follow-ups pages; calendar event uses it; blank = 9:00; existing rows unaffected.
+
+
+### CRM-009b · Feature · S — Bulk delete on a Google-connected CRM (phase 2)
+As Sarah, I want the same tick-and-delete on my live CRM.
+- Approved 2026-12-05 (after CRM-008). Turns the phase-1 feature on for Google mode; the confirm says it removes rows from the Sheet and their calendar events.
+- Acceptance: deletes the rows from the Sheet in one write per tab; removes each deleted contact's calendar event; same tests as phase 1 plus a mocked-Google test.
+
+## Backlog
 
 ### CRM-003 · Feature · L — Microsoft 365 version
 As a business on Microsoft 365, I want the CRM to keep data in Excel in OneDrive and follow-ups in Outlook Calendar.
