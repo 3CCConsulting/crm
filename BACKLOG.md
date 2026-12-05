@@ -44,7 +44,15 @@ As Sarah, I want to tick follow-ups on the Follow-ups page (or select all) and m
 
 ## Ready
 
-_(none)_
+### CRM-005 · Feature · M — Package the Google template
+As CCC, I want the Google template packaged so a business owner (or I, on a CRM Build) can set up their own copy without me rebuilding anything.
+- Approved 2026-12-05. Google only; the Microsoft 365 template follows CRM-003.
+- Option A: each buyer uses their own Google Cloud project (Testing mode, their own test users, their own Client ID). No CCC-run app and no Google verification.
+- [ ] Plain-English setup guide for a non-technical owner (copy the app, create the Cloud project, add test users, paste the Client ID), built from SETUP-GOOGLE.md, with screenshots.
+- [ ] Clean way to get a copy (GitHub template repo or zip) with neutral defaults and no CCC branding.
+- [ ] Install checklist to confirm a new copy works, plus a test for the neutral config.
+- [ ] Ships as plain "CRM" until a product name is picked.
+- Not required to build, required before selling: CRM-006 security review (N14) and two-device editing (N3). CSV import (CRM-004) nice to have.
 
 ## Backlog
 
@@ -55,10 +63,6 @@ As a business on Microsoft 365, I want the CRM to keep data in Excel in OneDrive
 
 ### CRM-004 · Feature · M — CSV import
 As a template buyer switching CRMs, I want to import my contacts from a CSV so I don't retype them.
-
-### CRM-005 · Feature · M — Package the templates
-As CCC, I want the Google Workspace and Microsoft 365 templates packaged (setup guide, neutral config, name decision) so I can sell or hand them off.
-- Working name "Tack" dropped 2026-12-05; neutral build shows "CRM" (CRM-014). Product name still to decide.
 
 ### CRM-006 · Risk · M — Open risks (QA workbook, Not Covered tab)
 Two devices editing at once (N3), session expiry (N4), real-phone card drag (N6), other browsers (N7), accessibility (N8), large data (N9), offline (N10), time zones/DST (N13), security review (N14).
