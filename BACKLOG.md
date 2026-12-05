@@ -12,13 +12,26 @@ _(none)_
 
 ## Testing
 
-_(none)_
+### CRM-010 · Feature · S — Demo data for videos and screenshots
+As Sarah, I want a realistic, made-up data set I can open on demand to demo the CRM to prospects, without touching my live Sheet or Calendar.
+- [x] 12–15 fictional contacts, deals in all five stages, a mix of lead sources and industries, no real people or client names.
+- [x] A few follow-ups due this week whatever day it's opened (plus some overdue and some later).
+- [x] Opens on demand at `https://3ccconsulting.com/crm/?demo`, with no Google sign-in.
+- [x] Never reads or writes the Google Sheet or Calendar, and doesn't change the device's saved data source.
+- [x] Edits survive a reload in that tab; a new tab starts fresh. Settings shows a Demo mode note instead of the Google controls.
+- Passes 34/34 at both widths (test 34). Waiting on Sarah's live check: open the demo link in a new window.
 
 ## Ready
 
 _(none)_
 
 ## Backlog
+
+### CRM-009 · Feature · M — Delete contacts from the Contacts list
+As Sarah, I want to tick contacts on the Contacts page (or select all) and delete them without opening each one, so I can clear test or demo data quickly.
+- Raised 2026-12-05. Needs Sarah's OK.
+- Proposed: a checkbox on each row plus "Select all (filtered)", a Delete selected button with a confirm that names the count; deletes their deals, activity and calendar events (same as single delete). Works on phone.
+- Note: on a Google-connected CRM this deletes rows from the live Sheet, so the confirm must be clear. For demo resets, the `?demo` link (CRM-010) already starts fresh.
 
 ### CRM-008 · Feature · S — Pick a time for a follow-up
 As Sarah, I want to set the time of a follow-up, not just the date, so calendar events land when I'll actually make the call.

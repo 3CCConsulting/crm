@@ -1,4 +1,4 @@
-"""CRM QA suite: 33 test cases, each run at desktop (1280x800) and phone (390x844, touch)."""
+"""CRM QA suite: 34 test cases, each run at desktop (1280x800) and phone (390x844, touch)."""
 import asyncio, json, re, sys, time, traceback
 from datetime import date, timedelta
 from playwright.async_api import async_playwright
@@ -656,6 +656,62 @@ async def t33(pg, w, errs):
     await pg2.close()
     note(f"new tab loaded 1 contact with no Connect; Disconnect in tab 1 -> tab 2 shows Connect{(' (' + sync2.strip() + ')') if sync2 else ''}; reconnect in tab 1 -> tab 2 reloaded; 401 in tab 2 -> Reconnect banner in both tabs")
 
+@test(34, "Demo link (?demo): sample data in one tab, no Google calls, saved Google setup untouched, fresh in each new tab")
+async def t34(pg, w, errs):
+    ctx = pg.context
+    await ctx.add_init_script("""
+      window.__calls = [];
+      window.google = { accounts: { oauth2: { initTokenClient: (o) => ({ requestAccessToken: () => setTimeout(() => o.callback({access_token: 'tok', expires_in: 3600}), 10) }), revoke: () => {} } } };
+      const realFetch = window.fetch;
+      window.fetch = async (url, opts = {}) => {
+        url = String(url);
+        if (!/googleapis\\.com/.test(url)) return realFetch(url, opts);
+        window.__calls.push({url, method: opts.method || 'GET'});
+        const J = (o) => new Response(JSON.stringify(o), {status: 200, headers: {'Content-Type': 'application/json'}});
+        if (url.includes('/drive/v3/files')) return J({files: [{id: 'SHEET1'}]});
+        if (url.includes('values:batchGet')) return J({valueRanges: [
+          {values: [['id','name','createdAt','updatedAt'], ['live1','Live Person','2026-12-01T00:00:00Z','2026-12-01T00:00:00Z']]}, {values: []}, {values: []}, {values: []}]});
+        return J({});
+      };
+    """)
+    # Live tab: connected to (mocked) Google
+    await pg.goto(BASE + "#/settings"); await pg.wait_for_selector("#view h1")
+    await pg.evaluate("localStorage.setItem('ccc-crm.clientId', JSON.stringify('test.apps.googleusercontent.com')); localStorage.removeItem('ccc-crm.data')")
+    await pg.check("input[name=src][value=google]"); await pg.wait_for_timeout(100)
+    await pg.evaluate("const s=document.createElement('script'); s.src='https://accounts.google.com/gsi/client'; document.head.appendChild(s)")
+    await click(pg, '[data-act="g-connect"]', w); await pg.wait_for_timeout(800)
+    check(await pg.evaluate("CRM.state.contacts.length") == 1, "live tab did not load")
+    # Demo tab
+    d = await ctx.new_page(); await d.goto(BASE + "?demo#/board"); await d.wait_for_selector("#view h1")
+    s = await state(d)
+    stages_used = {x["stage"] for x in s["deals"]}
+    check(stages_used >= {"lead", "call", "proposal", "won", "lost"}, f"stages {stages_used}")
+    check(12 <= len(s["contacts"]) <= 15, f"{len(s['contacts'])} contacts")
+    check(len({c["source"] for c in s["contacts"]}) >= 5 and len({c["industry"] for c in s["contacts"]}) >= 5, "lead source/industry mix too narrow")
+    fu = await d.evaluate("CRM.followups()")
+    check(len(fu["week"]) >= 3 and len(fu["overdue"]) >= 1 and len(fu["later"]) >= 1, f"follow-ups week {len(fu['week'])} overdue {len(fu['overdue'])} later {len(fu['later'])}")
+    check("Demo" in await d.locator("#sync").inner_text(), "no demo label")
+    await nav(d, "settings")
+    check(await d.locator('input[name=src]').count() == 0 and await d.locator('[data-act="g-connect"]').count() == 0, "Google controls shown in demo tab")
+    await nav(d, "contact/new"); await d.fill("#cform [name=name]", "Demo Added"); await click(d, '#cform button[type=submit]', w); await d.wait_for_timeout(300)
+    check(any(c["name"] == "Demo Added" for c in (await state(d))["contacts"]), "demo edit not applied")
+    check(await d.evaluate("window.__calls.length") == 0, "demo tab called Google")
+    await d.reload(); await d.wait_for_selector("#view h1")
+    check(any(c["name"] == "Demo Added" for c in (await state(d))["contacts"]), "demo edit lost on reload")
+    await d.close()
+    # Saved setup and live tab untouched
+    src = await pg.evaluate("localStorage.getItem('ccc-crm.source')"); data = await pg.evaluate("localStorage.getItem('ccc-crm.data')")
+    check(src == '"google"' and data is None, f"saved setup changed: source={src} data={'set' if data else None}")
+    check([c["name"] for c in (await state(pg))["contacts"]] == ["Live Person"], "live tab data changed")
+    writes = [c for c in await pg.evaluate("window.__calls") if c["method"] in ("PUT", "POST", "DELETE")]
+    check(not writes, f"live Google writes during demo: {writes}")
+    # New demo tab starts fresh
+    d2 = await ctx.new_page(); await d2.goto(BASE + "?demo#/contacts"); await d2.wait_for_selector("#view h1")
+    check(not any(c["name"] == "Demo Added" for c in (await state(d2))["contacts"]), "new demo tab not fresh")
+    await d2.close()
+    note(f"{len(s['contacts'])} contacts, {len(s['deals'])} deals in all 5 stages; follow-ups {len(fu['overdue'])} overdue / {len(fu['week'])} this week / {len(fu['later'])} later; "
+         f"{len({c['source'] for c in s['contacts']})} lead sources, {len({c['industry'] for c in s['contacts']})} industries; 0 Google calls from demo tab; saved source still google; live tab unchanged; new demo tab fresh")
+
 # ------------------------------------------------------------------ runner
 async def main():
     only = set(int(x) for x in sys.argv[1:]) if len(sys.argv) > 1 else None
@@ -677,7 +733,7 @@ async def main():
                     row[wname] = "PASS"
                 except Exception as e:
                     row[wname] = "FAIL: " + (str(e) if isinstance(e, Fail) else traceback.format_exc(limit=2).strip().splitlines()[-1])[:300]
-                if errs and row[wname] == "PASS" and tid not in (15, 31, 32, 33):  # Google-mock tests load a stand-in GSI script tag that 404s
+                if errs and row[wname] == "PASS" and tid not in (15, 31, 32, 33, 34):  # Google-mock tests load a stand-in GSI script tag that 404s
                     row[wname] = "FAIL: console errors " + "; ".join(errs)[:200]
                 row[wname + "_actual"] = "; ".join(NOTES); row[wname + "_secs"] = round(time.time() - t0, 1)
                 await ctx.close()

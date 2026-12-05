@@ -43,19 +43,27 @@
     get: (k, d) => { try { const v = localStorage.getItem(K(k)); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set: (k, v) => { try { localStorage.setItem(K(k), JSON.stringify(v)); } catch (e) {} }
   };
-  const source = () => local.get("source", "demo"); // "demo" | "google"
+  // ?demo in the address: sample data for this tab only. Never reads or writes the Google Sheet or Calendar,
+  // never changes this device's saved data source, and starts fresh in each new tab.
+  const demoTab = /[?&]demo\b/.test(location.search);
+  const source = () => demoTab ? "demo" : local.get("source", "demo"); // "demo" | "google"
+  const demoStore = demoTab
+    ? { get: () => { try { return JSON.parse(sessionStorage.getItem(K("demodata")) || "null"); } catch (e) { return null; } },
+        set: v => { try { sessionStorage.setItem(K("demodata"), JSON.stringify(v)); } catch (e) {} } }
+    : { get: () => local.get("data", null), set: v => local.set("data", v) };
+  const demoLabel = () => demoTab ? "Demo (this tab only)" : "Saved on this device";
   const clientId = () => local.get("clientId", "") || (C.google && C.google.clientId) || "";
   let googleReady = false, lastLoad = 0;
 
   // ---------- adapters ----------
   const Demo = {
     load() {
-      const d = local.get("data", null);
+      const d = demoStore.get();
       if (d && d.contacts) return d;
-      const s = window.CRM_SAMPLE(); local.set("data", s); return s;
+      const s = window.CRM_SAMPLE(); demoStore.set(s); return s;
     },
-    save() { local.set("data", S); setSync("Saved on this device"); },
-    reset() { const s = window.CRM_SAMPLE(); local.set("data", s); return s; }
+    save() { demoStore.set(S); setSync(demoLabel()); },
+    reset() { const s = window.CRM_SAMPLE(); demoStore.set(s); return s; }
   };
   function persist(table) {
     if (source() === "google") {
@@ -473,7 +481,7 @@
     return `<div class="page-head"><h1>Settings</h1></div>
       <form id="bizform" class="panel"><h2>Business</h2><div class="grid"><label class="f">Business name<input type="text" name="businessName" value="${esc(name)}"></label></div>
         <div class="actions" style="margin-top:12px"><button class="btn primary" type="submit">Save</button></div></form>
-      <section class="panel" id="datasrc"><h2>Where your data lives</h2>
+      ${demoTab ? `<section class="panel" id="datasrc"><h2>Demo mode</h2><p>Made-up sample data in this tab only. Your Google Sheet and Calendar aren't touched, and nothing here is saved past this tab. Close the tab to leave demo mode.</p></section>` : `<section class="panel" id="datasrc"><h2>Where your data lives</h2>
         <label class="f chk"><input type="radio" name="src" value="demo" ${src === "demo" ? "checked" : ""}> Sample data on this device (demo)</label>
         <label class="f chk"><input type="radio" name="src" value="google" ${src === "google" ? "checked" : ""}> My Google Workspace (Google Sheet + Calendar), syncs phone and desktop</label>
         <div id="gbox" ${src === "google" ? "" : "hidden"} style="margin-top:12px">
@@ -484,7 +492,7 @@
           </div>
           <p class="small muted">Your data stays in your own Google account. See SETUP-GOOGLE.md for the one-time setup.</p>
         </div>
-      </section>
+      </section>`}
       <form id="stageform" class="panel"><h2>Pipeline stages</h2><p class="small muted" style="margin-top:-6px">Win chance is the default used by the forecast. Any deal can override it.</p>
         <table class="t"><thead><tr><th>Stage</th><th class="n" style="width:120px">Win chance %</th></tr></thead><tbody>
         ${st.map(s => `<tr><td><input type="text" name="name_${esc(s.id)}" value="${esc(s.name)}" aria-label="Stage name"></td><td class="n">${s.closed ? `<span class="muted">${s.prob}%</span>` : `<input type="number" min="0" max="100" name="prob_${esc(s.id)}" value="${s.prob}" aria-label="Win chance for ${esc(s.name)}">`}</td></tr>`).join("")}
@@ -683,6 +691,7 @@
     setSync("Synced"); render();
   }
   function onGoogleStatus(st, msg) {
+    if (demoTab) return;
     if (st === "saving") setSync("Saving…");
     else if (st === "saved") setSync("Synced");
     else if (st === "error") { setSync("Not saved", true); toast("Couldn't save to Google: " + msg); }
@@ -716,7 +725,7 @@
       S = { contacts: [], deals: [], activities: [], settings: {} };
       if (G.hasToken()) { try { await loadGoogle(false); } catch (e) { setSync("Not connected", true); render(); } }
       else { setSync("Not connected", true); render(); }
-    } else { S = Demo.load(); setSync("Saved on this device"); render(); }
+    } else { S = Demo.load(); setSync(demoLabel()); render(); }
   }
 
   // test/automation hook (read-only helpers)

@@ -5,18 +5,20 @@ window.CRM_SAMPLE = function () {
   const day = n => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
   const iso = n => { const d = new Date(); d.setDate(d.getDate() + n); d.setHours(10, 0, 0, 0); return d.toISOString(); };
   const now = new Date().toISOString();
+  // Due "this week" (Monday-Sunday) whatever day the demo is opened: n days out, but never past Sunday.
+  const wk = n => Math.min(n, (7 - new Date().getDay()) % 7);
 
   const contacts = [
-    ["c1", "Dana Whitfield", "Ridgeline Roofing", "Owner", "Roofing", "Referral", "Prospect", "Send proposal follow-up email", 1],
-    ["c2", "Marcus Bell", "Bluegrass Fab & Weld", "Operations Manager", "Welding / fabrication", "LinkedIn", "Prospect", "Book discovery call", 3],
+    ["c1", "Dana Whitfield", "Ridgeline Roofing", "Owner", "Roofing", "Referral", "Prospect", "Send proposal follow-up email", wk(1)],
+    ["c2", "Marcus Bell", "Bluegrass Fab & Weld", "Operations Manager", "Welding / fabrication", "LinkedIn", "Prospect", "Book discovery call", wk(3)],
     ["c3", "Priya Raman", "Maple Street Bakery", "Co-owner", "Food service", "Website form", "Prospect", "Call back about health-inspection checklist", -2],
-    ["c4", "Tom Okafor", "Tri-State HVAC Services", "President", "HVAC / plumbing / electrical", "Event / networking", "Client", "Monthly check-in", 5],
+    ["c4", "Tom Okafor", "Tri-State HVAC Services", "President", "HVAC / plumbing / electrical", "Event / networking", "Client", "Monthly check-in", 8],
     ["c5", "Lena Fischer", "Harbor Bookkeeping", "CPA, Partner", "Professional services", "Referral partner", "Referral partner", "Coffee: swap referral lists", 9],
     ["c6", "Jorge Alvarez", "Copperleaf Landscaping", "Owner", "Construction / trades", "Facebook", "Prospect", "", 0],
     ["c7", "Hannah Cole", "Summit Kids Learning Center", "Director", "Childcare", "Lead magnet", "Prospect", "Send compliance checklist results", 0],
-    ["c8", "Raj Mehta", "Ironwood Precision Machining", "Quality Manager", "Aerospace & defense", "Cold outreach", "Prospect", "Answer AS9100 scope questions", 2],
+    ["c8", "Raj Mehta", "Ironwood Precision Machining", "Quality Manager", "Aerospace & defense", "Cold outreach", "Prospect", "Answer AS9100 scope questions", wk(2)],
     ["c9", "Beth Sorensen", "Riverbend Plumbing Co.", "Owner", "HVAC / plumbing / electrical", "Referral", "Past client", "", 0],
-    ["c10", "Andre Thomas", "Keystone Electric", "General Manager", "HVAC / plumbing / electrical", "Referral partner", "Prospect", "Confirm on-site walkthrough date", 4],
+    ["c10", "Andre Thomas", "Keystone Electric", "General Manager", "HVAC / plumbing / electrical", "Referral partner", "Prospect", "Confirm on-site walkthrough date", 11],
     ["c11", "Grace Kim", "Northside Family Dental", "Practice Manager", "Healthcare", "Website form", "Prospect", "Check if budget got approved", -5],
     ["c12", "Sam Porter", "Oakmont Business Law", "Attorney", "Professional services", "Event / networking", "Referral partner", "", 0]
   ].map(([id, name, company, title, industry, source, type, nextStep, due], i) => ({
