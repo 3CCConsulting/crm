@@ -1,4 +1,4 @@
-"""CRM QA suite: 41 test cases, each run at desktop (1280x800) and phone (390x844, touch)."""
+"""CRM QA suite: 42 test cases, each run at desktop (1280x800) and phone (390x844, touch)."""
 import asyncio, json, re, sys, time, traceback
 from datetime import date, timedelta
 from playwright.async_api import async_playwright
@@ -1013,6 +1013,33 @@ async def t41(pg, w, errs):
     await pg.goto(BASE + "?demo#/contact/c1"); await pg.wait_for_selector("#view h1")
     check(await pg.locator("[name=onCal]").count() == 0 and await pg.locator('[data-act="cal"]').count() == 1, "demo should keep the .ics button and no checkbox")
     note("new contact: box ticked by default -> 1 event at 13:15, id saved, no separate calendar button; time change -> PATCH same event to 16:00; untick -> event deleted, step kept; unticked on create -> no event; demo keeps .ics button")
+
+@test(42, "Template package: builds clean, no CCC text, loads on its own with demo data")
+async def t42(pg, w, errs):
+    import subprocess, pathlib, zipfile
+    root = pathlib.Path(__file__).resolve().parent.parent
+    r = subprocess.run([sys.executable, str(root / "tools" / "build_template.py")], capture_output=True, text=True)
+    check(r.returncode == 0, f"build failed: {(r.stdout + r.stderr)[-200:]}")
+    files = sorted(p.name for p in (root / "dist" / "crm-template").iterdir())
+    check(files == ["README.md", "SETUP.md", "app.js", "config.js", "google.js", "index.html", "sample-data.js", "styles.css"], f"files {files}")
+    zips = list((root / "dist").glob("crm-template-*.zip"))
+    check(zips and len(zipfile.ZipFile(zips[0]).namelist()) == 8, "zip missing or incomplete")
+    reqs, bad = [], []
+    pg.on("request", lambda q: reqs.append(q.url))
+    pg.on("response", lambda q: bad.append(f"{q.status} {q.url}") if q.status >= 400 else None)
+    await pg.goto(BASE + "dist/crm-template/?demo#/board")
+    await pg.wait_for_selector("#view h1", timeout=6000)
+    check((await pg.locator("#brandName").inner_text()) == "CRM", "app name")
+    check(await pg.locator("#brandLogo").is_hidden(), "logo should be hidden")
+    check(await pg.locator(".card").count() > 0, "no sample deals on the board")
+    for key in ["contacts", "followups", "forecast", "settings", "board"]:
+        await click(pg, f'.mainnav a[data-nav="{key}"]', w)
+    check(not [u for u in reqs if "/crm-template/" not in u and u.startswith(BASE)], "template loaded files from outside its folder")
+    check(not [u for u in reqs if ".woff" in u or "assets/" in u], "template requested CCC fonts or assets")
+    check(not bad, f"failed requests: {bad}")
+    check(await pg.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "sideways overflow")
+    check(not errs, f"console errors: {errs}")
+    note(f"build clean; 8 files + zip; loads from its own folder; name CRM, no logo, {await pg.locator('.card').count()} demo cards; 0 failed requests; no fonts/assets")
 
 # ------------------------------------------------------------------ runner
 async def main():

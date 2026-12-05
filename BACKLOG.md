@@ -12,6 +12,18 @@ _(none)_
 
 ## Testing
 
+### CRM-005 · Feature · M — Package the Google template
+As CCC, I want the Google template packaged so a business owner (or I, on a CRM Build) can set up their own copy without me rebuilding anything.
+- Approved 2026-12-05. Google only; the Microsoft 365 template follows CRM-003.
+- Option A: each buyer uses their own Google Cloud project (Testing mode, their own test users, their own Client ID). No CCC-run app and no Google verification.
+- [x] Plain-English setup guide (`template/SETUP.md`): GitHub Pages, Cloud project, test users, Client ID in `config.js`, make it yours, troubleshooting.
+- [ ] Screenshots in the guide: taken during the first real dry run (needs a real Google Cloud console).
+- [x] Zip built from the same app files by `tools/build_template.py`: neutral config as `config.js`, no CCC logo or fonts, build stops on any CCC text. Leftover `tack-crm` storage key renamed to `crm`.
+- [x] Install checklist (SETUP.md Part 5) plus test 42 (build, no CCC text, loads on its own at both widths). Passes 42/42.
+- [x] Ships as plain "CRM" until a product name is picked.
+- Not required to build, required before selling: CRM-006 security review (N14) and two-device editing (N3). CSV import (CRM-004) nice to have.
+- Live check: follow SETUP.md start to finish on a fresh GitHub repo and Google account, time it, and take the screenshots.
+
 ### CRM-012 · UX · S — One-click next step + calendar
 As Sarah, I want setting a next step and putting it on my calendar to be one click, from New contact and from the contact page.
 - [x] New contact: "Add to Google Calendar" box next to Time, ticked by default when connected; Create contact saves and adds the event.
@@ -44,15 +56,7 @@ As Sarah, I want to tick follow-ups on the Follow-ups page (or select all) and m
 
 ## Ready
 
-### CRM-005 · Feature · M — Package the Google template
-As CCC, I want the Google template packaged so a business owner (or I, on a CRM Build) can set up their own copy without me rebuilding anything.
-- Approved 2026-12-05. Google only; the Microsoft 365 template follows CRM-003.
-- Option A: each buyer uses their own Google Cloud project (Testing mode, their own test users, their own Client ID). No CCC-run app and no Google verification.
-- [ ] Plain-English setup guide for a non-technical owner (copy the app, create the Cloud project, add test users, paste the Client ID), built from SETUP-GOOGLE.md, with screenshots.
-- [ ] Clean way to get a copy (GitHub template repo or zip) with neutral defaults and no CCC branding.
-- [ ] Install checklist to confirm a new copy works, plus a test for the neutral config.
-- [ ] Ships as plain "CRM" until a product name is picked.
-- Not required to build, required before selling: CRM-006 security review (N14) and two-device editing (N3). CSV import (CRM-004) nice to have.
+_(none)_
 
 ## Backlog
 

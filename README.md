@@ -22,17 +22,16 @@ A pipeline CRM that runs as a static web page (GitHub Pages or any web host) and
 | `SETUP-GOOGLE.md` | One-time Google setup, step by step |
 
 ## Make a copy for another business
-1. Copy this repo (GitHub: **Use this template** or fork) and turn on **Settings → Pages → Deploy from branch → main / root**.
-2. Replace `config.js` with `config.example.js` (keep the name `config.js`), then set `appName`, `businessName`, `storageKey`, `logo`, `theme` colors, `stages` and the dropdown lists.
-3. Follow `SETUP-GOOGLE.md` in **their** Google Workspace account, with **their** Pages address as the authorized origin.
-4. Data stays in their account. Whoever hosts the code never sees it.
+1. Run `python3 tools/build_template.py`. It builds `dist/crm-template/` and a zip from the same app files, with the neutral config as `config.js`, no CCC logo or fonts, and its own `README.md` and `SETUP.md` (sources in `template/`). The build stops if any CCC-specific text is left in.
+2. Give the business the zip. `SETUP.md` walks them (or me, on a CRM Build) through GitHub Pages, their own Google Cloud project and Client ID, and an install checklist.
+3. Data stays in their account. Whoever hosts the code never sees it.
 
 ## Where data lives
 - **Demo mode:** in the browser on that one device (localStorage). Good for trying it out. Not synced, and clearing the browser wipes it.
 - **Google mode:** a Google Sheet with tabs `Contacts`, `Deals`, `Activities`, `Settings`, created by the app in the user's Drive. Access uses the `drive.file` scope, so the app can only see files it created.
 
 ## Tests
-A 41-case Playwright suite runs each case at 1280px and 390px (touch). It covers drag-and-drop, lost reasons, forecast math, follow-up buckets, CSV and `.ics` output, the Google flow against mocked APIs (including hand-typed Sheet rows with blank or repeated ids, removing calendar events, staying connected across tabs, the demo link, bulk delete, follow-up times, and bulk mark-done on Follow-ups), persistence, and HTML escaping.
+A 42-case Playwright suite runs each case at 1280px and 390px (touch). It covers drag-and-drop, lost reasons, forecast math, follow-up buckets, CSV and `.ics` output, the Google flow against mocked APIs (including hand-typed Sheet rows with blank or repeated ids, removing calendar events, staying connected across tabs, the demo link, bulk delete, follow-up times, bulk mark-done on Follow-ups, and the template package build), persistence, and HTML escaping.
 
 ## Demo link
 Open `https://3ccconsulting.com/crm/?demo` for made-up sample data in that tab only (a "Sample data" banner shows on every page), with no Google sign-in. It never touches your Google Sheet or Calendar, and a new tab starts fresh. Add `&config=example` for the neutral template look.

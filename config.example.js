@@ -3,7 +3,7 @@
 window.CRM_CONFIG = {
   appName: "CRM",
   businessName: "Your Business",
-  storageKey: "tack-crm",
+  storageKey: "crm",
   logo: "",
   theme: {
     bg: "#F4F5F7", surface: "#FFFFFF",
