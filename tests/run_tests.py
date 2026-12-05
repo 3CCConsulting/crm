@@ -1,4 +1,4 @@
-"""CRM QA suite: 35 test cases, each run at desktop (1280x800) and phone (390x844, touch)."""
+"""CRM QA suite: 36 test cases, each run at desktop (1280x800) and phone (390x844, touch)."""
 import asyncio, json, re, sys, time, traceback
 from datetime import date, timedelta
 from playwright.async_api import async_playwright
@@ -746,6 +746,71 @@ async def t35(pg, w, errs):
     check(await pg.locator("[data-sel]").count() == 0, "bulk delete shown in Google mode")
     note(f"ticked c1+c4 -> confirm 'Delete 2 contacts?' -> {n0}->{n0 - 2} contacts, their deals/activity gone; cancel kept all; clear unticked; filter 'plumbing' + select all -> {len(shown)} more deleted ({', '.join(shown)}); no checkboxes in Google mode")
 
+@test(36, "Follow-up time: optional time shows on lists, drives the calendar event, blank means 9:00; Sheet gets a nextTime column at the end")
+async def t36(pg, w, errs):
+    # A. Demo data: set a time, check lists and .ics; clear it, back to 9:00
+    await pg.goto(BASE + "?demo#/contact/c1"); await pg.wait_for_selector("#view h1")
+    due = next(c for c in (await state(pg))["contacts"] if c["id"] == "c1")["nextDue"]
+    await pg.fill("#nextform [name=nextTime]", "14:30"); await click(pg, '#nextform button[type=submit]', w); await pg.wait_for_timeout(200)
+    c1 = next(c for c in (await state(pg))["contacts"] if c["id"] == "c1")
+    check(c1["nextTime"] == "14:30" and c1["nextDue"] == due, f"saved {c1['nextDue']} {c1['nextTime']}")
+    _, ics = await read_download(pg, lambda: click(pg, '[data-act="cal"]', w))
+    check(f"DTSTART:{due.replace('-', '')}T143000" in ics and f"DTEND:{due.replace('-', '')}T144500" in ics, "ics not at 2:30 PM")
+    await nav(pg, "contacts")
+    pill = await pg.locator('#clist [data-cid="c1"] .pill.warn, #clist [data-cid="c1"] .pill.bad').first.inner_text()
+    check("2:30" in pill, f"contacts list pill {pill!r}")
+    await nav(pg, "followups")
+    fpill = await pg.locator('.fu-row[data-cid="c1"] .pill').first.inner_text()
+    check("2:30" in fpill, f"follow-ups pill {fpill!r}")
+    await nav(pg, "contact/c1"); await pg.wait_for_timeout(100)
+    await pg.fill("#nextform [name=nextTime]", ""); await click(pg, '#nextform button[type=submit]', w); await pg.wait_for_timeout(200)
+    _, ics2 = await read_download(pg, lambda: click(pg, '[data-act="cal"]', w))
+    check(f"DTSTART:{due.replace('-', '')}T090000" in ics2, "blank time is not 9:00")
+    await click(pg, '[data-act="next-done"]', w); await pg.wait_for_timeout(150)
+    check(next(c for c in (await state(pg))["contacts"] if c["id"] == "c1")["nextTime"] == "", "Done did not clear the time")
+    # B. Google (mocked): old Sheet without the column; times typed into the Sheet are read
+    await pg.context.add_init_script("""
+      window.__calls = [];
+      window.google = { accounts: { oauth2: { initTokenClient: (o) => ({ requestAccessToken: () => setTimeout(() => o.callback({access_token: 'tok', expires_in: 3600}), 10) }), revoke: () => {} } } };
+      const realFetch = window.fetch;
+      window.fetch = async (url, opts = {}) => {
+        url = String(url);
+        if (!/googleapis\\.com/.test(url)) return realFetch(url, opts);
+        window.__calls.push({url, method: opts.method || 'GET', body: opts.body || ''});
+        const J = (o) => new Response(JSON.stringify(o), {status: 200, headers: {'Content-Type': 'application/json'}});
+        if (url.includes('/drive/v3/files')) return J({files: [{id: 'SHEET1'}]});
+        if (url.includes('values:batchGet')) return J({valueRanges: [
+          {values: [['id','name','company','title','email','phone','city','website','source','industry','referredBy','type','tags','preferred','optIn','optInDate','adFlag','nextStep','nextDue','calEventId','createdAt','updatedAt'],
+                    ['k1','Kept Row','Keep Co','','k@x.test','','','','Referral','Roofing','','Prospect','','','false','','false','Call','2030-01-15','','2026-12-01T00:00:00Z','2026-12-01T00:00:00Z']]},
+          {values: []}, {values: []}, {values: []}]});
+        if (url.includes('/calendar/v3/')) return J({id: 'EVT9'});
+        return J({});
+      };
+    """)
+    await pg.goto(BASE + "#/settings"); await pg.wait_for_selector("#view h1")
+    await pg.evaluate("localStorage.setItem('ccc-crm.clientId', JSON.stringify('test.apps.googleusercontent.com')); localStorage.removeItem('ccc-crm.data')")
+    await pg.check("input[name=src][value=google]"); await pg.wait_for_timeout(100)
+    await pg.evaluate("const s=document.createElement('script'); s.src='https://accounts.google.com/gsi/client'; document.head.appendChild(s)")
+    await click(pg, '[data-act="g-connect"]', w); await pg.wait_for_timeout(800)
+    k = (await state(pg))["contacts"][0]
+    check(k["name"] == "Kept Row" and k["nextTime"] == "", "old Sheet row not read")
+    await nav(pg, "contact/k1"); await pg.wait_for_timeout(150)
+    await pg.fill("#nextform [name=nextTime]", "15:45"); await click(pg, '#nextform button[type=submit]', w); await pg.wait_for_timeout(900)
+    await click(pg, '[data-act="cal"]', w); await pg.wait_for_timeout(400)
+    calls = await pg.evaluate("window.__calls")
+    ev = json.loads([c for c in calls if "/calendar/v3/" in c["url"] and c["method"] == "POST"][-1]["body"])
+    check(ev["start"]["dateTime"] == "2030-01-15T15:45:00" and ev["end"]["dateTime"] == "2030-01-15T16:00:00", f"event {ev['start']} {ev['end']}")
+    put = [c for c in calls if c["method"] == "PUT" and "Contacts" in c["url"]][-1]
+    vals = json.loads(put["body"])["values"]; head = vals[0]
+    old = ['id','name','company','title','email','phone','city','website','source','industry','referredBy','type','tags','preferred','optIn','optInDate','adFlag','nextStep','nextDue','calEventId','createdAt','updatedAt']
+    check(head[:len(old)] == old and head[-1] == "nextTime", f"header {head}")
+    row = dict(zip(head, vals[1]))
+    check(row["email"] == "k@x.test" and row["industry"] == "Roofing" and row["nextTime"] == "15:45", "row values moved or lost")
+    # Times typed into the Sheet by hand
+    norm = await pg.evaluate("""(() => { const out = {}; for (const v of ["0.65625", "2:30 PM", "9:05", "25:00", "bad", ""]) { CRM.state.contacts[0].nextTime = v; out[v] = CRM.icsText(CRM.state.contacts[0]).match(/DTSTART:\\d{8}T(\\d{4})/)[1]; } return out; })()""")
+    check(norm == {"0.65625": "1545", "2:30 PM": "1430", "9:05": "0905", "25:00": "0900", "bad": "0900", "": "0900"}, f"typed times {norm}")
+    note(f"demo: 14:30 saved, .ics 14:30-14:45, lists show '{pill}' / '{fpill}'; blank -> 09:00; Done clears time. Google: old 22-column Sheet read; event 15:45-16:00; header keeps old order + nextTime at the end; typed times {norm}")
+
 # ------------------------------------------------------------------ runner
 async def main():
     only = set(int(x) for x in sys.argv[1:]) if len(sys.argv) > 1 else None
@@ -767,7 +832,7 @@ async def main():
                     row[wname] = "PASS"
                 except Exception as e:
                     row[wname] = "FAIL: " + (str(e) if isinstance(e, Fail) else traceback.format_exc(limit=2).strip().splitlines()[-1])[:300]
-                if errs and row[wname] == "PASS" and tid not in (15, 31, 32, 33, 34):  # Google-mock tests load a stand-in GSI script tag that 404s
+                if errs and row[wname] == "PASS" and tid not in (15, 31, 32, 33, 34, 36):  # Google-mock tests load a stand-in GSI script tag that 404s
                     row[wname] = "FAIL: console errors " + "; ".join(errs)[:200]
                 row[wname + "_actual"] = "; ".join(NOTES); row[wname + "_secs"] = round(time.time() - t0, 1)
                 await ctx.close()

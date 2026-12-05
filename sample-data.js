@@ -30,8 +30,11 @@ window.CRM_SAMPLE = function () {
     optIn: i % 2 === 0 ? "true" : "false", optInDate: i % 2 === 0 ? day(-30) : "",
     adFlag: id === "c8" ? "true" : "false",
     nextStep, nextDue: nextStep ? day(due) : "", calEventId: "",
-    createdAt: now, updatedAt: now
+    createdAt: now, updatedAt: now, nextTime: ""
   }));
+  // A couple of follow-ups at a set time (the rest default to 9:00 AM).
+  contacts.find(c => c.id === "c2").nextTime = "10:30";
+  contacts.find(c => c.id === "c8").nextTime = "14:00";
 
   const deals = [
     ["d1", "c1", "Ridgeline: Readiness Assessment", "proposal", "one-time", 750, "", "", 6],

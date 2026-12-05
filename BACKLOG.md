@@ -12,6 +12,17 @@ _(none)_
 
 ## Testing
 
+### CRM-008 · Feature · S — Pick a time for a follow-up
+As Sarah, I want to set the time of a follow-up, not just the date, so calendar events land when I'll actually make the call.
+- Approved 2026-12-05. Raised 2026-12-05. Today every follow-up event is 9:00 AM (config `calendar.eventTime`).
+- Proposed: an optional time box next to Due; blank keeps 9:00. Adds a `nextTime` column to the Contacts tab, added at the end of the tab so existing columns don't move.
+- [x] Optional Time box next to Due (contact page and New contact); blank = 9:00 AM.
+- [x] Time shows on the Contacts and Follow-ups lists; follow-ups on the same day sort by time.
+- [x] Google Calendar event and .ics file use the time; changing it updates an event already on the calendar.
+- [x] `nextTime` column added at the end of the Contacts tab; existing columns and values don't move. Times typed into the Sheet (2:30 PM, 14:30, or a Sheets time) are read.
+- [x] Done or clearing the next step clears the time.
+- Passes 36/36 at both widths (test 36). Waiting on Sarah's live check: set a time on a follow-up, Add to Google Calendar, confirm the event's time.
+
 ### CRM-009 · Feature · M — Delete contacts from the Contacts list (phase 1: demo data)
 As Sarah, I want to tick contacts on the Contacts page (or select all shown) and delete them without opening each one.
 - [x] A checkbox on each row (doesn't open the contact) and Select all, which covers only the rows the search/filter shows.
@@ -30,13 +41,6 @@ As Sarah, I want a realistic, made-up data set I can open on demand to demo the 
 - Passes 34/34 at both widths (test 34). Waiting on Sarah's live check: open the demo link in a new window.
 
 ## Ready
-
-### CRM-008 · Feature · S — Pick a time for a follow-up
-As Sarah, I want to set the time of a follow-up, not just the date, so calendar events land when I'll actually make the call.
-- Approved 2026-12-05. Raised 2026-12-05. Today every follow-up event is 9:00 AM (config `calendar.eventTime`).
-- Proposed: an optional time box next to Due; blank keeps 9:00. Adds a `nextTime` column to the Contacts tab, added at the end of the tab so existing columns don't move.
-- Acceptance: time shows on the contact and Follow-ups pages; calendar event uses it; blank = 9:00; existing rows unaffected.
-
 
 ### CRM-009b · Feature · S — Bulk delete on a Google-connected CRM (phase 2)
 As Sarah, I want the same tick-and-delete on my live CRM.

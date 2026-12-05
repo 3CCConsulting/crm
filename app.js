@@ -19,6 +19,17 @@
     const sun = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6);
     return [ymd(mon), ymd(sun)];
   }
+  // CRM-008: optional follow-up time, stored as "HH:MM" (24h). Also reads times typed into the Sheet
+  // ("2:30 PM", "14:30", or a Sheets time number such as 0.604).
+  const normTime = v => {
+    if (v == null || v === "") return "";
+    const s = String(v).trim(); let m;
+    if (/^0?\.\d+$|^0$/.test(s)) { const mins = Math.round(parseFloat(s) * 1440) % 1440; return `${pad(Math.floor(mins / 60))}:${pad(mins % 60)}`; }
+    if ((m = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap])\.?m?\.?$/i))) { let h = +m[1] % 12; if (/p/i.test(m[3])) h += 12; return +m[2] < 60 ? `${pad(h)}:${m[2]}` : ""; }
+    if ((m = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/)) && +m[1] < 24 && +m[2] < 60) return `${pad(+m[1])}:${m[2]}`;
+    return "";
+  };
+  const fmtTime = v => { const t = normTime(v); if (!t) return ""; const [h, m] = t.split(":").map(Number); return new Date(2000, 0, 1, h, m).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }); };
   const fmtDate = s => {
     if (!isYmd(s)) return "";
     const d = parseYmd(s); const opts = { month: "short", day: "numeric" };
@@ -32,7 +43,7 @@
 
   // ---------- schema & state ----------
   const SCHEMA = {
-    contacts: ["id", "name", "company", "title", "email", "phone", "city", "website", "source", "industry", "referredBy", "type", "tags", "preferred", "optIn", "optInDate", "adFlag", "nextStep", "nextDue", "calEventId", "createdAt", "updatedAt"],
+    contacts: ["id", "name", "company", "title", "email", "phone", "city", "website", "source", "industry", "referredBy", "type", "tags", "preferred", "optIn", "optInDate", "adFlag", "nextStep", "nextDue", "calEventId", "createdAt", "updatedAt", "nextTime"],
     deals: ["id", "contactId", "title", "stage", "valueType", "amount", "months", "probability", "expectedClose", "closedDate", "lostReason", "createdAt", "updatedAt"],
     activities: ["id", "contactId", "date", "type", "text"],
     settings: ["key", "value"]
@@ -175,7 +186,7 @@
 
   function followups() {
     const t = today(); const [, weekEnd] = weekRange();
-    const withDue = S.contacts.filter(c => c.nextStep && isYmd(c.nextDue)).sort((a, b) => a.nextDue.localeCompare(b.nextDue));
+    const withDue = S.contacts.filter(c => c.nextStep && isYmd(c.nextDue)).sort((a, b) => (a.nextDue + (normTime(a.nextTime) || "99")).localeCompare(b.nextDue + (normTime(b.nextTime) || "99")));
     const openDealContacts = new Set(S.deals.filter(d => !isClosed(d)).map(d => d.contactId));
     return {
       overdue: withDue.filter(c => c.nextDue < t),
@@ -226,7 +237,7 @@
   const toCSV = (cols, rows) => "\ufeff" + [cols.map(c => csvCell(c.h)).join(","), ...rows.map(r => cols.map(c => csvCell(c.v(r))).join(","))].join("\r\n");
   const stamp = () => today();
   function exportContacts() {
-    const cols = [["Name", "name"], ["Company", "company"], ["Title", "title"], ["Email", "email"], ["Phone", "phone"], ["City/State", "city"], ["Website", "website"], ["Type", "type"], ["Lead source", "source"], ["Industry", "industry"], ["Referred by", "referredBy"], ["Tags", "tags"], ["Preferred contact", "preferred"], ["Email opt-in", "optIn"], ["Opt-in date", "optInDate"], ["Next step", "nextStep"], ["Next step due", "nextDue"]]
+    const cols = [["Name", "name"], ["Company", "company"], ["Title", "title"], ["Email", "email"], ["Phone", "phone"], ["City/State", "city"], ["Website", "website"], ["Type", "type"], ["Lead source", "source"], ["Industry", "industry"], ["Referred by", "referredBy"], ["Tags", "tags"], ["Preferred contact", "preferred"], ["Email opt-in", "optIn"], ["Opt-in date", "optInDate"], ["Next step", "nextStep"], ["Next step due", "nextDue"], ["Next step time", "nextTime"]]
       .map(([h, k]) => ({ h, v: r => k === "optIn" ? (truthy(r.optIn) ? "Yes" : "No") : r[k] }));
     cols.push({ h: "Last contacted", v: r => (lastContacted(r.id) || "").slice(0, 10) });
     cols.push({ h: "Open pipeline", v: r => S.deals.filter(d => d.contactId === r.id && !isClosed(d)).reduce((s, d) => s + dealValue(d), 0) });
@@ -250,7 +261,7 @@
 
   // ---------- calendar ----------
   function eventFor(c) {
-    const [hh, mm] = (C.calendar.eventTime || "09:00").split(":").map(Number);
+    const [hh, mm] = (normTime(c.nextTime) || C.calendar.eventTime || "09:00").split(":").map(Number);
     const start = parseYmd(c.nextDue); start.setHours(hh, mm, 0, 0);
     const end = new Date(start.getTime() + (C.calendar.durationMin || 15) * 60000);
     const local = d => `${ymd(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}:00`;
@@ -361,7 +372,7 @@
     return wrap(null, head) +
       rows.map(c => {
         const lc = lastContacted(c.id);
-        const due = c.nextStep && isYmd(c.nextDue) ? `<span class="pill ${c.nextDue < t ? "bad" : "warn"}">${fmtDate(c.nextDue)}</span> ${esc(c.nextStep)}` : `<span class="muted">—</span>`;
+        const due = c.nextStep && isYmd(c.nextDue) ? `<span class="pill ${c.nextDue < t ? "bad" : "warn"}">${fmtDate(c.nextDue)}${normTime(c.nextTime) ? " " + fmtTime(c.nextTime) : ""}</span> ${esc(c.nextStep)}` : `<span class="muted">—</span>`;
         return wrap(c, `<a class="row" href="#/contact/${esc(c.id)}" data-cid="${esc(c.id)}"><span class="name">${esc(c.name)}</span><span>${esc(c.company)}</span><span class="c-type"><span class="pill">${esc(c.type || "—")}</span></span><span class="c-ind">${esc(c.industry)}</span><span>${due}</span><span class="muted">${lc ? "Last contact " + fmtDate(lc.slice(0, 10)) : "No activity yet"}</span></a>`);
       }).join("");
   }
@@ -385,7 +396,7 @@
         ${field("optInDate", "Opt-in date", "date")}
         ${C.features && C.features.adFlag ? `<label class="f chk"><input type="checkbox" name="adFlag" ${truthy(c.adFlag) ? "checked" : ""}> ${esc(C.features.adFlagLabel)}</label>` : ""}
       </div>
-      ${isNew ? `<div class="grid" style="margin-top:12px">${field("nextStep", "Next step")}${field("nextDue", "Due", "date")}</div>` : ""}
+      ${isNew ? `<div class="grid" style="margin-top:12px">${field("nextStep", "Next step")}${field("nextDue", "Due", "date")}${field("nextTime", "Time (optional)", "time")}</div>` : ""}
       <div class="actions" style="margin-top:16px"><button class="btn primary" type="submit">${isNew ? "Create contact" : "Save details"}</button>
         ${isNew ? `<a class="btn" href="#/contacts">Cancel</a>` : `<button class="btn danger" type="button" data-act="del-contact">Delete contact</button>`}</div>
     </form>`;
@@ -404,7 +415,8 @@
         <form id="nextform" class="panel next">
           <h2>Next step</h2>
           <div class="grid"><label class="f">What's next<input type="text" name="nextStep" value="${esc(c.nextStep || "")}" placeholder="e.g. Call back about proposal"></label>
-          <label class="f">Due${c.nextStep && isYmd(c.nextDue) && c.nextDue < t ? ` <span class="pill bad">overdue</span>` : ""}<input type="date" name="nextDue" value="${esc(c.nextDue || "")}"></label></div>
+          <label class="f">Due${c.nextStep && isYmd(c.nextDue) && c.nextDue < t ? ` <span class="pill bad">overdue</span>` : ""}<input type="date" name="nextDue" value="${esc(c.nextDue || "")}"></label>
+          <label class="f">Time (blank = ${esc(fmtTime(C.calendar.eventTime || "09:00"))})<input type="time" name="nextTime" value="${esc(normTime(c.nextTime))}"></label></div>
           <div class="actions" style="margin-top:12px"><button class="btn primary" type="submit">Save next step</button>
             <button class="btn good" type="button" data-act="next-done" ${c.nextStep ? "" : "disabled"}>✓ Done</button>
             <button class="btn" type="button" data-act="cal">${calLabel()}</button></div>
@@ -458,7 +470,7 @@
   V.followups = () => {
     const f = followups(); const [ws, we] = weekRange(); const t = today();
     const row = c => `<div class="fu-row" data-cid="${esc(c.id)}"><div class="who"><a href="#/contact/${esc(c.id)}">${esc(c.name)}</a> <span class="muted small">${esc(c.company || "")}</span><div>${esc(c.nextStep || "")}</div></div>
-      <span class="pill ${c.nextDue < t ? "bad" : "warn"}">${c.nextDue === t ? "Today" : fmtDate(c.nextDue)}</span>
+      <span class="pill ${c.nextDue < t ? "bad" : "warn"}">${c.nextDue === t ? "Today" : fmtDate(c.nextDue)}${normTime(c.nextTime) ? " " + fmtTime(c.nextTime) : ""}</span>
       <span class="actions"><button class="btn small good" data-act="fu-done" data-id="${esc(c.id)}">✓ Done</button><button class="btn small" data-act="fu-cal" data-id="${esc(c.id)}">${source() === "google" && googleReady ? "To calendar" : ".ics"}</button></span></div>`;
     const sec = (title, list, id, emptyText) => `<section class="panel" id="${id}" style="padding:0"><h2 style="padding:16px 16px 0">${title} <span class="muted small">(${list.length})</span></h2><div class="list" style="border:0;box-shadow:none">${list.map(row).join("") || `<div class="empty">${emptyText}</div>`}</div></section>`;
     return `<div class="page-head"><div><h1>Follow-ups</h1><div class="sub">This week: ${fmtDate(ws)} – ${fmtDate(we)}</div></div></div>
@@ -552,14 +564,16 @@
       data.optIn = f.optIn.checked ? "true" : "false";
       if (f.adFlag) data.adFlag = f.adFlag.checked ? "true" : "false";
       if (data.optIn === "true" && !data.optInDate) data.optInDate = today();
+      if ("nextTime" in data) data.nextTime = data.nextStep && data.nextStep.trim() ? normTime(data.nextTime) : "";
       if (a === "new") { const c = upsert("contacts", { ...data, id: uid(), calEventId: "" }); toast("Contact created"); location.hash = "#/contact/" + c.id; }
       else { upsert("contacts", { id: a, ...data }); toast("Saved"); render(); }
     } else if (f.id === "nextform") {
       if (data.nextStep && !data.nextDue) { toast("Pick a due date"); return; }
       const before = contactById(a);
-      const changed = before.nextStep !== data.nextStep || before.nextDue !== data.nextDue;
+      data.nextTime = normTime(data.nextTime);
+      const changed = before.nextStep !== data.nextStep || before.nextDue !== data.nextDue || normTime(before.nextTime) !== data.nextTime;
       const cleared = !data.nextStep.trim() && before.calEventId;
-      upsert("contacts", { id: a, nextStep: data.nextStep.trim(), nextDue: data.nextStep.trim() ? data.nextDue : "", ...(cleared ? { calEventId: "" } : {}) });
+      upsert("contacts", { id: a, nextStep: data.nextStep.trim(), nextDue: data.nextStep.trim() ? data.nextDue : "", nextTime: data.nextStep.trim() ? data.nextTime : "", ...(cleared ? { calEventId: "" } : {}) });
       if (cleared) removeCalEvent(before.calEventId);
       toast("Next step saved"); render();
       if (changed && before.calEventId && source() === "google" && googleReady && data.nextStep) pushToCalendar(contactById(a));
@@ -600,12 +614,12 @@
       const id = act === "fu-done" ? b.dataset.id : a; const c = contactById(id); if (!c || !c.nextStep) return;
       logActivity(id, "Note", "Done: " + c.nextStep);
       const evt = c.calEventId;
-      upsert("contacts", { id, nextStep: "", nextDue: "", calEventId: "" });
+      upsert("contacts", { id, nextStep: "", nextDue: "", nextTime: "", calEventId: "" });
       removeCalEvent(evt);
       toast("Marked done. Set the next step when you're ready."); render();
     } else if (act === "cal" || act === "fu-cal") {
       const id = act === "fu-cal" ? b.dataset.id : a;
-      if (act === "cal") { const f = $("#nextform"); const d = Object.fromEntries(new FormData(f)); const c = contactById(id); if (d.nextStep !== c.nextStep || d.nextDue !== c.nextDue) { if (d.nextStep && !d.nextDue) { toast("Pick a due date"); return; } upsert("contacts", { id, nextStep: d.nextStep.trim(), nextDue: d.nextDue }); } }
+      if (act === "cal") { const f = $("#nextform"); const d = Object.fromEntries(new FormData(f)); const c = contactById(id); if (d.nextStep !== c.nextStep || d.nextDue !== c.nextDue || normTime(d.nextTime) !== normTime(c.nextTime)) { if (d.nextStep && !d.nextDue) { toast("Pick a due date"); return; } upsert("contacts", { id, nextStep: d.nextStep.trim(), nextDue: d.nextDue, nextTime: normTime(d.nextTime) }); } }
       await pushToCalendar(contactById(id)); if (act === "cal") render();
     } else if (act === "bulk-clear") { sel.clear(); $("#clist").innerHTML = contactRows($("#cq").value, $("#ctype").value); updateBulkBar();
     } else if (act === "bulk-del") {
