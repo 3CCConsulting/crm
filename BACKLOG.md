@@ -12,6 +12,13 @@ _(none)_
 
 ## Testing
 
+### CRM-002 · Bug · S — New tab needs Connect again (D-04)
+As Sarah, when I open the CRM in a new tab (e.g. from a calendar event's Open in CRM link), I want it to load my data without clicking Connect.
+- [x] A new tab in the same browser loads Google data without a Connect click while the sign-in is still valid.
+- [x] After the sign-in expires, the Reconnect banner still appears as today.
+- [x] Disconnect in Settings signs out every tab.
+- Sign-in now shared by every tab of the browser (kept in localStorage instead of per-tab sessionStorage, still the 1-hour Google token); other tabs follow Disconnect, reconnect and expiry. Passes 33/33 at both widths (test 33). Waiting on Sarah's live check: click Open in CRM in a calendar event; the new tab opens connected.
+
 ### CRM-001 · Bug · S — Calendar event left behind (D-03)
 As Sarah, when I finish a follow-up or delete a contact, I want its Google Calendar event gone so my calendar only shows real follow-ups.
 - [x] Marking a follow-up ✓ Done (contact page or Follow-ups page) deletes its calendar event and clears the event id.
@@ -24,17 +31,13 @@ As Sarah, when I finish a follow-up or delete a contact, I want its Google Calen
 
 ## Ready
 
-### CRM-002 · Bug · S — New tab needs Connect again (D-04)
-As Sarah, when I open the CRM in a new tab (e.g. from a calendar event's Open in CRM link), I want it to load my data without clicking Connect.
-- [ ] A new tab in the same browser loads Google data without a Connect click while the sign-in is still valid.
-- [ ] After the sign-in expires, the Reconnect banner still appears as today.
-- [ ] Disconnect in Settings signs out every tab.
+_(none)_
 
 ## Backlog
 
 ### CRM-003 · Feature · L — Microsoft 365 version
 As a business on Microsoft 365, I want the CRM to keep data in Excel in OneDrive and follow-ups in Outlook Calendar.
-- Plan drafted 2026-12-04 (SETUP-MS365.md, `ms365.js` adapter, tests 32–34, own live check). Open question: Sarah's MS365 plan type (business vs personal). Excel's API only works on OneDrive for Business.
+- Plan drafted 2026-12-04 (SETUP-MS365.md, `ms365.js` adapter, its own mocked tests, own live check). Open question: Sarah's MS365 plan type (business vs personal). Excel's API only works on OneDrive for Business.
 - Acceptance: same functions as Google mode; same tests pattern; live check passes on desktop and phone.
 
 ### CRM-004 · Feature · M — CSV import

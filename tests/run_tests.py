@@ -1,4 +1,4 @@
-"""CRM QA suite: 32 test cases, each run at desktop (1280x800) and phone (390x844, touch)."""
+"""CRM QA suite: 33 test cases, each run at desktop (1280x800) and phone (390x844, touch)."""
 import asyncio, json, re, sys, time, traceback
 from datetime import date, timedelta
 from playwright.async_api import async_playwright
@@ -606,6 +606,56 @@ async def t32(pg, w, errs):
     check("Couldn't remove the calendar event" in toasts_fail, "no message when the calendar delete failed")
     note(f"calendar DELETEs {sorted(d)}; g1/g2/g4 next step and event id cleared, g3 deleted; 410 silent; 500 shows message and Done still applied")
 
+@test(33, "Google mode (mocked APIs): a new tab stays connected; Disconnect and expiry reach every tab")
+async def t33(pg, w, errs):
+    init = """
+      window.__calls = []; window.__fail401 = false;
+      window.google = { accounts: { oauth2: { initTokenClient: (o) => ({ requestAccessToken: () => setTimeout(() => o.callback({access_token: 'tok', expires_in: 3600}), 10) }), revoke: () => {} } } };
+      const realFetch = window.fetch;
+      window.fetch = async (url, opts = {}) => {
+        url = String(url);
+        if (!/googleapis\\.com/.test(url)) return realFetch(url, opts);
+        window.__calls.push({url, method: opts.method || 'GET'});
+        const J = (o, st = 200) => new Response(JSON.stringify(o), {status: st, headers: {'Content-Type': 'application/json'}});
+        if (window.__fail401) return J({error: {message: 'Invalid Credentials'}}, 401);
+        if (url.includes('/drive/v3/files')) return J({files: [{id: 'SHEET1'}]});
+        if (url.includes('values:batchGet')) return J({valueRanges: [
+          {values: [['id','name','company','createdAt','updatedAt'], ['t1','Tab Person','Tab Co','2026-12-01T00:00:00Z','2026-12-01T00:00:00Z']]},
+          {values: []}, {values: []}, {values: []}]});
+        return J({});
+      };
+    """
+    ctx = pg.context
+    await ctx.add_init_script(init)
+    await pg.goto(BASE + "#/settings"); await pg.wait_for_selector("#view h1")
+    await pg.evaluate("localStorage.setItem('ccc-crm.clientId', JSON.stringify('test.apps.googleusercontent.com')); localStorage.removeItem('ccc-crm.data')")
+    await pg.check("input[name=src][value=google]"); await pg.wait_for_timeout(100)
+    await pg.evaluate("const s=document.createElement('script'); s.src='https://accounts.google.com/gsi/client'; document.head.appendChild(s)")
+    await click(pg, '[data-act="g-connect"]', w); await pg.wait_for_timeout(800)
+    check(await pg.evaluate("CRM.state.contacts.length") == 1, "first tab did not load")
+    # 1. New tab, same browser: loads without Connect
+    pg2 = await ctx.new_page()
+    await pg2.goto(BASE + "#/contacts"); await pg2.wait_for_timeout(1000)
+    check(await pg2.locator("#needConnect").count() == 0, "new tab asked to Connect")
+    check("Tab Person" in await pg2.locator("#view").inner_text(), "new tab did not show the Sheet's contact")
+    # 2. Disconnect in the first tab signs out the second
+    await nav(pg, "settings"); await click(pg, '[data-act="g-out"]', w); await pg.wait_for_timeout(500)
+    check(await pg2.locator("#needConnect").count() == 1, "second tab still connected after Disconnect")
+    sync2 = await pg2.locator("#sync").inner_text() if await pg2.locator("#sync").count() else ""
+    # 3. Reconnect in the first tab: second tab picks it up
+    await click(pg, '[data-act="g-connect"]', w); await pg.wait_for_timeout(1000)
+    check(await pg2.locator("#needConnect").count() == 0 and await pg2.evaluate("CRM.state.contacts.length") == 1, "second tab did not pick up the reconnect")
+    # 4. Session expires (Google answers 401) in the second tab: Reconnect banner in both tabs
+    await pg.evaluate("window.__fail401 = true"); await pg2.evaluate("window.__fail401 = true")
+    await nav(pg2, "contact/t1"); await pg2.wait_for_timeout(150)
+    await pg2.fill("#nextform [name=nextStep]", "Call"); await pg2.fill("#nextform [name=nextDue]", "2030-01-15")
+    await click(pg2, '#nextform button[type=submit]', w); await pg2.wait_for_timeout(1200)
+    b2 = await pg2.locator("#banner").inner_text(); b1 = await pg.locator("#banner").inner_text()
+    check("timed out" in b2 and await pg2.locator("#banner").is_visible(), f"no Reconnect banner in the tab that hit the expiry: {b2!r}")
+    check("timed out" in b1 and await pg.locator("#banner").is_visible(), f"no Reconnect banner in the other tab: {b1!r}")
+    await pg2.close()
+    note(f"new tab loaded 1 contact with no Connect; Disconnect in tab 1 -> tab 2 shows Connect{(' (' + sync2.strip() + ')') if sync2 else ''}; reconnect in tab 1 -> tab 2 reloaded; 401 in tab 2 -> Reconnect banner in both tabs")
+
 # ------------------------------------------------------------------ runner
 async def main():
     only = set(int(x) for x in sys.argv[1:]) if len(sys.argv) > 1 else None
@@ -627,7 +677,7 @@ async def main():
                     row[wname] = "PASS"
                 except Exception as e:
                     row[wname] = "FAIL: " + (str(e) if isinstance(e, Fail) else traceback.format_exc(limit=2).strip().splitlines()[-1])[:300]
-                if errs and row[wname] == "PASS" and tid not in (15, 31, 32):  # Google-mock tests load a stand-in GSI script tag that 404s
+                if errs and row[wname] == "PASS" and tid not in (15, 31, 32, 33):  # Google-mock tests load a stand-in GSI script tag that 404s
                     row[wname] = "FAIL: console errors " + "; ".join(errs)[:200]
                 row[wname + "_actual"] = "; ".join(NOTES); row[wname + "_secs"] = round(time.time() - t0, 1)
                 await ctx.close()

@@ -55,7 +55,7 @@ Use this when Internal isn't offered (the project shows **No organization**).
 - **Don't rename the sheet's tabs or header row.** Adding rows by hand in the sheet works; reload the app to see them. If you leave the id (column A) blank, the app fills one in when it loads.
 - **Reload the app after editing the sheet, before you change anything in the app.** Each save from the app rewrites that whole tab, so an app that's still showing old data can overwrite your sheet edits.
 - **Follow-up times use your device's time zone** (9:00 AM local). If an event shows at the wrong hour in Google Calendar, check Calendar → **Settings → General → Time zone**; a calendar set to UTC shows a 9:00 AM Eastern event at 2:00 PM.
-- **A new tab asks you to Connect again** (for example, the *Open in CRM* link in a calendar event). Your sign-in is kept per tab.
+- **One sign-in covers every tab** in the same browser (for example, the *Open in CRM* link in a calendar event opens already connected). **Disconnect** signs out every tab.
 - **Paste the Client ID into `config.js`** (`google.clientId`) if you'd rather not paste it on each device.
 
 ## Troubleshooting

@@ -686,6 +686,8 @@
     if (st === "saving") setSync("Saving…");
     else if (st === "saved") setSync("Synced");
     else if (st === "error") { setSync("Not saved", true); toast("Couldn't save to Google: " + msg); }
+    else if (st === "signedout") { googleReady = false; $("#banner").hidden = true; setSync("Google disconnected", true); render(); }
+    else if (st === "token") { if (source() === "google" && !googleReady) loadGoogle(false).catch(() => {}); }
     else if (st === "expired") {
       googleReady = false; setSync("Reconnect needed", true);
       const bn = $("#banner"); bn.innerHTML = `<span>Your Google session timed out. Changes since then aren't saved yet.</span><button class="btn cta small" data-act="g-connect">Reconnect</button>`; bn.hidden = false;

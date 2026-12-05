@@ -23,7 +23,7 @@ window.GoogleAdapter = (function () {
 
   function restoreToken() {
     try {
-      const t = JSON.parse(sessionStorage.getItem(keyName("gtoken")) || "null");
+      const t = JSON.parse(localStorage.getItem(keyName("gtoken")) || "null");
       if (t && t.exp > Date.now() + 60000) { token = t.token; tokenExp = t.exp; return true; }
     } catch (e) {}
     return false;
@@ -33,6 +33,13 @@ window.GoogleAdapter = (function () {
     cfg = config; schema = sch; onStatus = statusFn || onStatus;
     sheetId = localStorage.getItem(keyName("sheetId")) || null;
     restoreToken();
+    // CRM-002: the sign-in is shared by every tab of this browser. Follow sign-in/out done in another tab.
+    window.addEventListener("storage", e => {
+      if (e.key !== keyName("gtoken")) return;
+      if (!e.newValue) { token = null; tokenExp = 0; onStatus("signedout"); }   // Disconnect in another tab
+      else if (restoreToken()) onStatus("token");                                   // signed in / reconnected elsewhere
+      else { token = null; tokenExp = 0; onStatus("expired"); }                     // session ran out in another tab
+    });
   }
 
   function hasToken() { return !!token && tokenExp > Date.now() + 30000; }
@@ -47,7 +54,7 @@ window.GoogleAdapter = (function () {
         callback: (r) => {
           if (r.error) return reject(new Error(r.error_description || r.error));
           token = r.access_token; tokenExp = Date.now() + (r.expires_in || 3600) * 1000;
-          sessionStorage.setItem(keyName("gtoken"), JSON.stringify({ token, exp: tokenExp }));
+          localStorage.setItem(keyName("gtoken"), JSON.stringify({ token, exp: tokenExp }));
           resolve();
         },
         error_callback: (e) => reject(new Error(e && e.message ? e.message : "Sign-in was closed"))
@@ -58,13 +65,13 @@ window.GoogleAdapter = (function () {
 
   function signOut() {
     if (token && window.google && google.accounts) { try { google.accounts.oauth2.revoke(token, () => {}); } catch (e) {} }
-    token = null; tokenExp = 0; sessionStorage.removeItem(keyName("gtoken"));
+    token = null; tokenExp = 0; localStorage.removeItem(keyName("gtoken"));
   }
 
   async function api(url, opts = {}) {
     if (!hasToken()) { onStatus("expired"); throw new Error("Google session expired. Tap Reconnect."); }
     const res = await fetch(url, { ...opts, headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json", ...(opts.headers || {}) } });
-    if (res.status === 401) { token = null; sessionStorage.removeItem(keyName("gtoken")); onStatus("expired"); throw new Error("Google session expired. Tap Reconnect."); }
+    if (res.status === 401) { token = null; localStorage.setItem(keyName("gtoken"), JSON.stringify({ token: null, exp: 0 })); onStatus("expired"); throw new Error("Google session expired. Tap Reconnect."); }
     if (!res.ok) { let msg = res.status + ""; try { const j = await res.json(); msg = (j.error && j.error.message) || msg; } catch (e) {} const err = new Error(msg); err.status = res.status; throw err; }
     return res.status === 204 ? null : res.json();
   }
