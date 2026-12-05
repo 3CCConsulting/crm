@@ -1,4 +1,4 @@
-"""CRM QA suite: 39 test cases, each run at desktop (1280x800) and phone (390x844, touch)."""
+"""CRM QA suite: 40 test cases, each run at desktop (1280x800) and phone (390x844, touch)."""
 import asyncio, json, re, sys, time, traceback
 from datetime import date, timedelta
 from playwright.async_api import async_playwright
@@ -942,6 +942,21 @@ async def t39(pg, w, errs):
     await nav(pg, "settings"); await pg.check("input[name=src][value=demo]"); await pg.wait_for_timeout(150)
     check(await pg.locator("#demoBanner").is_visible(), "banner not back after switching to demo")
     note(f"?demo: banner on all 5 pages, under the header ('{demo_txt.splitlines()[0]}'); demo source: shown; Google: hidden (also after reload); back to demo: shown")
+
+@test(40, "Next step boxes opt out of browser autofill and stay empty after Done (CRM-015)")
+async def t40(pg, w, errs):
+    await pg.goto(BASE + "?demo#/contact/c1"); await pg.wait_for_selector("#view h1")
+    ac = await pg.evaluate("""[document.querySelector('#nextform').getAttribute('autocomplete'),
+      ...[...document.querySelectorAll('#nextform input')].map(i => i.getAttribute('autocomplete'))]""")
+    check(ac and all(v == "off" for v in ac), f"nextform autocomplete {ac}")
+    await click(pg, '[data-act="next-done"]', w); await pg.wait_for_timeout(700)
+    vals = await pg.evaluate("[...document.querySelectorAll('#nextform input')].map(i => i.value)")
+    check(all(v == "" for v in vals), f"boxes not empty after Done: {vals}")
+    check(await pg.locator('[data-act="next-done"]').is_disabled(), "Done still enabled with no next step")
+    await nav(pg, "contact/new"); await pg.wait_for_timeout(100)
+    nac = await pg.evaluate("[...document.querySelectorAll('#cform input:not([type=checkbox])')].map(i => i.getAttribute('autocomplete'))")
+    check(nac and all(v == "off" for v in nac), f"new contact autocomplete {nac}")
+    note(f"nextform + {len(ac) - 1} inputs autocomplete=off; after Done boxes {vals}, Done disabled; New contact {len(nac)} inputs autocomplete=off")
 
 # ------------------------------------------------------------------ runner
 async def main():

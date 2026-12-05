@@ -12,6 +12,12 @@ _(none)_
 
 ## Testing
 
+### CRM-015 · Bug · S — Next step boxes refill after Done
+As Sarah, when I click ✓ Done I want the Next step boxes to stay empty so I don't re-save an old step by accident.
+- Cause: the browser's autofill refilled the boxes (blue shading in Sarah's screenshot); clicking Save or the calendar button then re-saved the old step.
+- [x] Next step form and every contact-form box set to autocomplete="off".
+- Passes 40/40 (test 40). Waiting on Sarah's check in Edge: Done, boxes stay empty.
+
 ### CRM-013 · UX · S — "Sample data" banner on the demo
 As Sarah, I want an obvious "Sample data" banner on the demo CRM so prospects and screenshots never mistake it for real data.
 - [x] Dark bar under the header with a "SAMPLE DATA" tag on every page whenever demo data is in use (`?demo` link or demo data source); gone on a Google-connected CRM.

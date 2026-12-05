@@ -397,7 +397,7 @@
     const isNew = id === "new";
     const c = isNew ? { type: "Prospect" } : contactById(id);
     if (!c) return `<div class="empty">Contact not found. <a href="#/contacts">Back to contacts</a></div>`;
-    const field = (k, label, type = "text", extra = "") => `<label class="f">${label}<input type="${type}" name="${k}" value="${esc(c[k] || "")}" ${extra}></label>`;
+    const field = (k, label, type = "text", extra = "") => `<label class="f">${label}<input type="${type}" name="${k}" value="${esc(c[k] || "")}" autocomplete="off" ${extra}></label>`;
     const sel = (k, label, list) => `<label class="f">${label}<select name="${k}">${options(list, c[k], "—")}</select></label>`;
     const details = `<form id="cform" class="panel" autocomplete="off">
       <h2>${isNew ? "New contact" : "Details"}</h2>
@@ -428,11 +428,11 @@
       <div class="muted small">${lc ? "Last contacted " + fmtDate(lc.slice(0, 10)) : "No activity logged yet"}</div></div>
       ${adWarn}
       <div class="two"><div>
-        <form id="nextform" class="panel next">
+        <form id="nextform" class="panel next" autocomplete="off">
           <h2>Next step</h2>
-          <div class="grid"><label class="f">What's next<input type="text" name="nextStep" value="${esc(c.nextStep || "")}" placeholder="e.g. Call back about proposal"></label>
-          <label class="f">Due${c.nextStep && isYmd(c.nextDue) && c.nextDue < t ? ` <span class="pill bad">overdue</span>` : ""}<input type="date" name="nextDue" value="${esc(c.nextDue || "")}"></label>
-          <label class="f">Time (blank = ${esc(fmtTime(C.calendar.eventTime || "09:00"))})<input type="time" name="nextTime" value="${esc(normTime(c.nextTime))}"></label></div>
+          <div class="grid"><label class="f">What's next<input type="text" name="nextStep" value="${esc(c.nextStep || "")}" placeholder="e.g. Call back about proposal" autocomplete="off"></label>
+          <label class="f">Due${c.nextStep && isYmd(c.nextDue) && c.nextDue < t ? ` <span class="pill bad">overdue</span>` : ""}<input type="date" name="nextDue" value="${esc(c.nextDue || "")}" autocomplete="off"></label>
+          <label class="f">Time (blank = ${esc(fmtTime(C.calendar.eventTime || "09:00"))})<input type="time" name="nextTime" value="${esc(normTime(c.nextTime))}" autocomplete="off"></label></div>
           <div class="actions" style="margin-top:12px"><button class="btn primary" type="submit">Save next step</button>
             <button class="btn good" type="button" data-act="next-done" ${c.nextStep ? "" : "disabled"}>✓ Done</button>
             <button class="btn" type="button" data-act="cal">${calLabel()}</button></div>
