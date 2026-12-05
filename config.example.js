@@ -1,7 +1,7 @@
 // Neutral template config. To make your own copy: rename this file to config.js
 // (replacing the existing one), then change the name, colors and lists below.
 window.CRM_CONFIG = {
-  appName: "Tack CRM",
+  appName: "CRM",
   businessName: "Your Business",
   storageKey: "tack-crm",
   logo: "",

@@ -1,4 +1,4 @@
-"""CRM QA suite: 38 test cases, each run at desktop (1280x800) and phone (390x844, touch)."""
+"""CRM QA suite: 39 test cases, each run at desktop (1280x800) and phone (390x844, touch)."""
 import asyncio, json, re, sys, time, traceback
 from datetime import date, timedelta
 from playwright.async_api import async_playwright
@@ -94,14 +94,14 @@ async def t2(pg, w, errs):
 async def t3(pg, w, errs):
     await go(pg, "board", "?config=example")
     check(await pg.locator("#brandLogo").is_hidden(), "logo should be hidden")
-    check((await pg.locator("#brandName").inner_text()) == "Tack CRM", "app name")
+    check((await pg.locator("#brandName").inner_text()) == "CRM", "app name")
     acc = await pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()")
     check(acc.upper() == "#2563EB", f"accent {acc}")
     await nav(pg, "contact/c8")
     check(await pg.locator("input[name=adFlag]").count() == 0, "A&D checkbox present in template")
     check(await pg.locator("#adAlert").count() == 0, "A&D alert present in template")
     check(not errs, f"console errors: {errs}")
-    note(f"name 'Tack CRM'; no logo; accent {acc}; A&D checkbox 0; X1b alert 0")
+    note(f"name 'CRM'; no logo; accent {acc}; A&D checkbox 0; X1b alert 0")
 
 @test(4, "Navigation reaches every page; no sideways page overflow")
 async def t4(pg, w, errs):
@@ -920,6 +920,28 @@ async def t38(pg, w, errs):
     acts = json.loads(puts["Activities"][0]["body"])["values"][1:]
     check(sorted(r[1] for r in acts) == ["f1", "f2"], f"activity rows {acts}")
     note(f"demo: ticked 2 -> 'Mark 2 follow-ups done?' -> cleared + 'Done:' logged, contacts kept ({n0}); select all cleared the rest. Google: DELETE {dels}; one write each to Contacts/Activities; Sheet next steps {left}")
+
+@test(39, "Sample data banner: shown on every page with demo data (demo link and demo source), gone on a Google-connected CRM")
+async def t39(pg, w, errs):
+    await pg.goto(BASE + "?demo#/board"); await pg.wait_for_selector("#view h1")
+    for r in ("board", "contacts", "followups", "forecast", "settings"):
+        await nav(pg, r)
+        b = pg.locator("#demoBanner")
+        check(await b.count() == 1 and await b.is_visible() and "sample data" in (await b.inner_text()).lower(), f"banner missing on {r}")
+    demo_txt = await pg.locator("#demoBanner").inner_text()
+    check("Google Sheet" in demo_txt, "demo-link banner text")
+    box = await pg.locator("#demoBanner").bounding_box(); top = await pg.locator(".topbar").bounding_box()
+    check(box["y"] >= top["y"] + top["height"] - 1, "banner not under the header")
+    # Device demo source (no ?demo), then switch to Google and back
+    await pg.goto(BASE + "#/settings"); await pg.wait_for_selector("#view h1")
+    check(await pg.locator("#demoBanner").is_visible() and "this device" in await pg.locator("#demoBanner").inner_text(), "banner missing in demo source")
+    await pg.check("input[name=src][value=google]"); await pg.wait_for_timeout(150)
+    check(await pg.locator("#demoBanner").count() == 0, "banner still shown in Google mode")
+    await pg.reload(); await pg.wait_for_selector("#view h1, #view .empty")
+    check(await pg.locator("#demoBanner").count() == 0, "banner shown after reload in Google mode")
+    await nav(pg, "settings"); await pg.check("input[name=src][value=demo]"); await pg.wait_for_timeout(150)
+    check(await pg.locator("#demoBanner").is_visible(), "banner not back after switching to demo")
+    note(f"?demo: banner on all 5 pages, under the header ('{demo_txt.splitlines()[0]}'); demo source: shown; Google: hidden (also after reload); back to demo: shown")
 
 # ------------------------------------------------------------------ runner
 async def main():

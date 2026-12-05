@@ -12,6 +12,16 @@ _(none)_
 
 ## Testing
 
+### CRM-013 · UX · S — "Sample data" banner on the demo
+As Sarah, I want an obvious "Sample data" banner on the demo CRM so prospects and screenshots never mistake it for real data.
+- [x] Dark bar under the header with a "SAMPLE DATA" tag on every page whenever demo data is in use (`?demo` link or demo data source); gone on a Google-connected CRM.
+- Approved 2026-12-05. Passes 39/39 (test 39). Waiting on Sarah's check.
+
+### CRM-014 · Change · S — Neutral template name "CRM"
+As Sarah, I want the neutral template to show plain "CRM", since the working name "Tack" is dropped.
+- [x] `config.example.js` appName is "CRM"; test 3 updated.
+- Approved 2026-12-05. Waiting on Sarah's check (`?demo&config=example`).
+
 ### CRM-011 · Feature · S — Bulk "mark done" on the Follow-ups page
 As Sarah, I want to tick follow-ups on the Follow-ups page (or select all) and mark them done in one go, on my live CRM and in the demo.
 - [x] Checkbox on each follow-up (Overdue, Due this week, Coming up), Select all, "N selected", ✓ Mark selected done, Clear.
@@ -39,7 +49,7 @@ As a template buyer switching CRMs, I want to import my contacts from a CSV so I
 
 ### CRM-005 · Feature · M — Package the templates
 As CCC, I want the Google Workspace and Microsoft 365 templates packaged (setup guide, neutral config, name decision) so I can sell or hand them off.
-- Includes the trademark check on the working name "Tack".
+- Working name "Tack" dropped 2026-12-05; neutral build shows "CRM" (CRM-014). Product name still to decide.
 
 ### CRM-006 · Risk · M — Open risks (QA workbook, Not Covered tab)
 Two devices editing at once (N3), session expiry (N4), real-phone card drag (N6), other browsers (N7), accessibility (N8), large data (N9), offline (N10), time zones/DST (N13), security review (N14).

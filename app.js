@@ -686,6 +686,7 @@
       local.set("source", t.value);
       if (t.value === "demo") { googleReady = false; S = Demo.load(); setSync("Saved on this device"); }
       else setSync(googleReady ? "Synced" : "Not connected", !googleReady);
+      showDemoBanner();
       render();
     }
     if (t.id === "clientId") { local.set("clientId", t.value.trim()); toast("Client ID saved on this device"); }
@@ -793,8 +794,16 @@
     if (C.logo) { const img = $("#brandLogo"); img.src = C.logo; img.alt = C.businessName; img.hidden = false; $("#brandName").classList.add("sr-name"); }
     const mt = document.querySelector('meta[name="theme-color"]'); if (mt && t.ink) mt.content = t.ink;
   }
+  // CRM-013: always-visible "Sample data" banner while the CRM runs on demo data.
+  function showDemoBanner() {
+    let el = document.getElementById("demoBanner");
+    if (source() !== "demo") { if (el) el.remove(); return; }
+    if (!el) { el = document.createElement("div"); el.id = "demoBanner"; el.className = "demo-banner"; el.setAttribute("role", "note"); document.querySelector(".topbar").after(el); }
+    el.innerHTML = `<strong>Sample data</strong><span>${demoTab ? "Made-up contacts for this demo. Nothing here touches a real Google Sheet or Calendar." : "Made-up contacts stored on this device. Connect Google in Settings to use your own data."}</span>`;
+  }
   async function boot() {
     applyTheme();
+    showDemoBanner();
     G.init(C, SCHEMA, onGoogleStatus);
     if (source() === "google") {
       S = { contacts: [], deals: [], activities: [], settings: {} };
