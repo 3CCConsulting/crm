@@ -12,6 +12,13 @@ _(none)_
 
 ## Testing
 
+### CRM-009b · Feature · S — Bulk delete on a Google-connected CRM (phase 2)
+As Sarah, I want the same tick-and-delete on my live CRM.
+- Approved 2026-12-05 (after CRM-008). Turns the phase-1 feature on for Google mode; the confirm says it removes rows from the Sheet and their calendar events.
+- [x] Tick-and-delete shown on the Google-connected CRM; the confirm names the count and says it removes rows from the Google Sheet and their calendar events.
+- [x] One write per tab (Contacts, Deals, Activities); each deleted contact's calendar event removed.
+- Passes 37/37 at both widths (tests 35 and 37). Waiting on Sarah's live check: tick a test contact on your live CRM, Delete selected, confirm it's gone from the Sheet.
+
 ### CRM-008 · Feature · S — Pick a time for a follow-up
 As Sarah, I want to set the time of a follow-up, not just the date, so calendar events land when I'll actually make the call.
 - Approved 2026-12-05. Raised 2026-12-05. Today every follow-up event is 9:00 AM (config `calendar.eventTime`).
@@ -28,7 +35,7 @@ As Sarah, I want to tick contacts on the Contacts page (or select all shown) and
 - [x] A checkbox on each row (doesn't open the contact) and Select all, which covers only the rows the search/filter shows.
 - [x] A bar shows "N selected" with Delete selected and Clear; the confirm names the count; Cancel deletes nothing.
 - [x] Deleting removes the contacts' deals and activity too.
-- [x] Phase 1: only with demo data (the `?demo` link or the demo data source). Not shown on a Google-connected CRM yet (CRM-009b).
+- [x] Phase 1: demo data (the `?demo` link or the demo data source). Google-connected CRM in CRM-009b.
 - Passes 35/35 at both widths (test 35). Waiting on Sarah's check in the `?demo` window.
 
 ### CRM-010 · Feature · S — Demo data for videos and screenshots
@@ -42,10 +49,7 @@ As Sarah, I want a realistic, made-up data set I can open on demand to demo the 
 
 ## Ready
 
-### CRM-009b · Feature · S — Bulk delete on a Google-connected CRM (phase 2)
-As Sarah, I want the same tick-and-delete on my live CRM.
-- Approved 2026-12-05 (after CRM-008). Turns the phase-1 feature on for Google mode; the confirm says it removes rows from the Sheet and their calendar events.
-- Acceptance: deletes the rows from the Sheet in one write per tab; removes each deleted contact's calendar event; same tests as phase 1 plus a mocked-Google test.
+_(none)_
 
 ## Backlog
 

@@ -1,4 +1,4 @@
-"""CRM QA suite: 36 test cases, each run at desktop (1280x800) and phone (390x844, touch)."""
+"""CRM QA suite: 37 test cases, each run at desktop (1280x800) and phone (390x844, touch)."""
 import asyncio, json, re, sys, time, traceback
 from datetime import date, timedelta
 from playwright.async_api import async_playwright
@@ -712,7 +712,7 @@ async def t34(pg, w, errs):
     note(f"{len(s['contacts'])} contacts, {len(s['deals'])} deals in all 5 stages; follow-ups {len(fu['overdue'])} overdue / {len(fu['week'])} this week / {len(fu['later'])} later; "
          f"{len({c['source'] for c in s['contacts']})} lead sources, {len({c['industry'] for c in s['contacts']})} industries; 0 Google calls from demo tab; saved source still google; live tab unchanged; new demo tab fresh")
 
-@test(35, "Contacts page bulk delete (demo data): tick rows or select all shown, confirm, deals and activity go too")
+@test(35, "Contacts page bulk delete: tick rows or select all shown, confirm, deals and activity go too")
 async def t35(pg, w, errs):
     await pg.goto(BASE + "?demo#/contacts"); await pg.wait_for_selector("#view h1")
     s0 = await state(pg); n0 = len(s0["contacts"])
@@ -741,10 +741,7 @@ async def t35(pg, w, errs):
     await click(pg, '[data-act="bulk-del"]', w); await click(pg, '#modal [data-m="ok"]', w); await pg.wait_for_timeout(200)
     s2 = await state(pg)
     check(len(s2["contacts"]) == n0 - 2 - len(shown) and not (set(shown) & {c["id"] for c in s2["contacts"]}), "select-all deleted the wrong set")
-    # 4. Not offered on a Google-connected CRM yet (phase 1)
-    await pg.goto(BASE + "#/contacts"); await pg.evaluate("localStorage.setItem('ccc-crm.source', JSON.stringify('google'))"); await pg.reload(); await pg.wait_for_selector("#view h1, #view .empty")
-    check(await pg.locator("[data-sel]").count() == 0, "bulk delete shown in Google mode")
-    note(f"ticked c1+c4 -> confirm 'Delete 2 contacts?' -> {n0}->{n0 - 2} contacts, their deals/activity gone; cancel kept all; clear unticked; filter 'plumbing' + select all -> {len(shown)} more deleted ({', '.join(shown)}); no checkboxes in Google mode")
+    note(f"ticked c1+c4 -> confirm 'Delete 2 contacts?' -> {n0}->{n0 - 2} contacts, their deals/activity gone; cancel kept all; clear unticked; filter 'plumbing' + select all -> {len(shown)} more deleted ({', '.join(shown)})")
 
 @test(36, "Follow-up time: optional time shows on lists, drives the calendar event, blank means 9:00; Sheet gets a nextTime column at the end")
 async def t36(pg, w, errs):
@@ -811,6 +808,52 @@ async def t36(pg, w, errs):
     check(norm == {"0.65625": "1545", "2:30 PM": "1430", "9:05": "0905", "25:00": "0900", "bad": "0900", "": "0900"}, f"typed times {norm}")
     note(f"demo: 14:30 saved, .ics 14:30-14:45, lists show '{pill}' / '{fpill}'; blank -> 09:00; Done clears time. Google: old 22-column Sheet read; event 15:45-16:00; header keeps old order + nextTime at the end; typed times {norm}")
 
+@test(37, "Google mode (mocked APIs): bulk delete removes the rows from the Sheet in one write per tab and deletes their calendar events")
+async def t37(pg, w, errs):
+    await pg.add_init_script("""
+      window.__calls = [];
+      window.google = { accounts: { oauth2: { initTokenClient: (o) => ({ requestAccessToken: () => setTimeout(() => o.callback({access_token: 'tok', expires_in: 3600}), 10) }), revoke: () => {} } } };
+      const realFetch = window.fetch;
+      window.fetch = async (url, opts = {}) => {
+        url = String(url);
+        if (!/googleapis\\.com/.test(url)) return realFetch(url, opts);
+        window.__calls.push({url, method: opts.method || 'GET', body: opts.body || ''});
+        const J = (o) => new Response(JSON.stringify(o), {status: 200, headers: {'Content-Type': 'application/json'}});
+        if (url.includes('/calendar/v3/') && (opts.method || 'GET') === 'DELETE') return new Response(null, {status: 204});
+        if (url.includes('/drive/v3/files')) return J({files: [{id: 'SHEET1'}]});
+        if (url.includes('values:batchGet')) return J({valueRanges: [
+          {values: [['id','name','nextStep','nextDue','calEventId','createdAt','updatedAt'],
+                    ['b1','Bulk One','Call','2030-01-10','E1','2026-12-01T00:00:00Z','2026-12-01T00:00:00Z'],
+                    ['b2','Bulk Two','','','','2026-12-01T00:00:00Z','2026-12-01T00:00:00Z'],
+                    ['b3','Keep Three','Email','2030-01-11','E3','2026-12-01T00:00:00Z','2026-12-01T00:00:00Z']]},
+          {values: [['id','contactId','title','stage','createdAt','updatedAt'], ['d1','b1','Deal One','lead','x','x'], ['d3','b3','Deal Three','call','x','x']]},
+          {values: [['id','contactId','date','type','text'], ['a1','b2','2026-12-01T10:00:00Z','Call','Hi'], ['a3','b3','2026-12-01T10:00:00Z','Call','Hey']]},
+          {values: []}]});
+        return J({});
+      };
+    """)
+    await pg.goto(BASE + "#/settings"); await pg.wait_for_selector("#view h1")
+    await pg.evaluate("localStorage.setItem('ccc-crm.clientId', JSON.stringify('test.apps.googleusercontent.com')); localStorage.removeItem('ccc-crm.data')")
+    await pg.check("input[name=src][value=google]"); await pg.wait_for_timeout(100)
+    await pg.evaluate("const s=document.createElement('script'); s.src='https://accounts.google.com/gsi/client'; document.head.appendChild(s)")
+    await click(pg, '[data-act="g-connect"]', w); await pg.wait_for_timeout(800)
+    await nav(pg, "contacts"); await pg.wait_for_timeout(150)
+    await click(pg, '[data-sel="b1"]', w); await click(pg, '[data-sel="b2"]', w)
+    await click(pg, '[data-act="bulk-del"]', w)
+    msg = await pg.locator("#modal").inner_text()
+    check("Delete 2 contacts?" in msg and "Google Sheet" in msg and "calendar" in msg, f"confirm text {msg!r}")
+    await pg.evaluate("window.__calls = []")
+    await click(pg, '#modal [data-m="ok"]', w); await pg.wait_for_timeout(1200)
+    calls = await pg.evaluate("window.__calls")
+    dels = [c["url"].rsplit("/", 1)[-1] for c in calls if c["method"] == "DELETE"]
+    check(dels == ["E1"], f"calendar deletes {dels}")
+    puts = {t: [c for c in calls if c["method"] == "PUT" and f"/{t}!A1" in c["url"].replace("%21", "!")] for t in ("Contacts", "Deals", "Activities")}
+    check(all(len(v) == 1 for v in puts.values()), f"writes per tab {[(k, len(v)) for k, v in puts.items()]}")
+    ids = {t: [r[0] for r in json.loads(v[0]["body"])["values"][1:]] for t, v in puts.items()}
+    check(ids == {"Contacts": ["b3"], "Deals": ["d3"], "Activities": ["a3"]}, f"Sheet rows left {ids}")
+    check(await pg.locator("#clist a.row").count() == 1, "list not refreshed")
+    note(f"confirm names the Sheet and calendar; DELETE {dels}; one write each to Contacts/Deals/Activities leaving {ids}")
+
 # ------------------------------------------------------------------ runner
 async def main():
     only = set(int(x) for x in sys.argv[1:]) if len(sys.argv) > 1 else None
@@ -832,7 +875,7 @@ async def main():
                     row[wname] = "PASS"
                 except Exception as e:
                     row[wname] = "FAIL: " + (str(e) if isinstance(e, Fail) else traceback.format_exc(limit=2).strip().splitlines()[-1])[:300]
-                if errs and row[wname] == "PASS" and tid not in (15, 31, 32, 33, 34, 36):  # Google-mock tests load a stand-in GSI script tag that 404s
+                if errs and row[wname] == "PASS" and tid not in (15, 31, 32, 33, 34, 36, 37):  # Google-mock tests load a stand-in GSI script tag that 404s
                     row[wname] = "FAIL: console errors " + "; ".join(errs)[:200]
                 row[wname + "_actual"] = "; ".join(NOTES); row[wname + "_secs"] = round(time.time() - t0, 1)
                 await ctx.close()

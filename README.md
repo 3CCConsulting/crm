@@ -32,7 +32,7 @@ A pipeline CRM that runs as a static web page (GitHub Pages or any web host) and
 - **Google mode:** a Google Sheet with tabs `Contacts`, `Deals`, `Activities`, `Settings`, created by the app in the user's Drive. Access uses the `drive.file` scope, so the app can only see files it created.
 
 ## Tests
-A 36-case Playwright suite runs each case at 1280px and 390px (touch). It covers drag-and-drop, lost reasons, forecast math, follow-up buckets, CSV and `.ics` output, the Google flow against mocked APIs (including hand-typed Sheet rows with blank or repeated ids, removing calendar events, staying connected across tabs, the demo link, bulk delete, and follow-up times), persistence, and HTML escaping.
+A 37-case Playwright suite runs each case at 1280px and 390px (touch). It covers drag-and-drop, lost reasons, forecast math, follow-up buckets, CSV and `.ics` output, the Google flow against mocked APIs (including hand-typed Sheet rows with blank or repeated ids, removing calendar events, staying connected across tabs, the demo link, bulk delete, and follow-up times), persistence, and HTML escaping.
 
 ## Demo link
 Open `https://3ccconsulting.com/crm/?demo` for made-up sample data in that tab only, with no Google sign-in. It never touches your Google Sheet or Calendar, and a new tab starts fresh. Add `&config=example` for the neutral template look.

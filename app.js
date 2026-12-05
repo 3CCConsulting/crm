@@ -62,8 +62,8 @@
     ? { get: () => { try { return JSON.parse(sessionStorage.getItem(K("demodata")) || "null"); } catch (e) { return null; } },
         set: v => { try { sessionStorage.setItem(K("demodata"), JSON.stringify(v)); } catch (e) {} } }
     : { get: () => local.get("data", null), set: v => local.set("data", v) };
-  // CRM-009: tick contacts on the Contacts page and delete them in one go. Phase 1: demo data only.
-  const bulkOn = () => source() === "demo";
+  // CRM-009: tick contacts on the Contacts page and delete them in one go (demo data and Google).
+  const bulkOn = () => true;
   const sel = new Set();
   const demoLabel = () => demoTab ? "Demo (this tab only)" : "Saved on this device";
   const clientId = () => local.get("clientId", "") || (C.google && C.google.clientId) || "";
