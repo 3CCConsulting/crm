@@ -1,4 +1,4 @@
-"""CRM QA suite: 37 test cases, each run at desktop (1280x800) and phone (390x844, touch)."""
+"""CRM QA suite: 38 test cases, each run at desktop (1280x800) and phone (390x844, touch)."""
 import asyncio, json, re, sys, time, traceback
 from datetime import date, timedelta
 from playwright.async_api import async_playwright
@@ -854,6 +854,73 @@ async def t37(pg, w, errs):
     check(await pg.locator("#clist a.row").count() == 1, "list not refreshed")
     note(f"confirm names the Sheet and calendar; DELETE {dels}; one write each to Contacts/Deals/Activities leaving {ids}")
 
+@test(38, "Follow-ups page: tick follow-ups or select all, Mark selected done; contacts stay, done is logged, calendar events removed")
+async def t38(pg, w, errs):
+    # A. Demo data
+    await pg.goto(BASE + "?demo#/followups"); await pg.wait_for_selector("#view h1")
+    shown = await pg.locator("[data-fusel]").evaluate_all("els => els.map(e => e.dataset.fusel)")
+    n0 = len((await state(pg))["contacts"])
+    check(len(shown) >= 5 and await pg.locator('[data-act="fu-bulk-done"]').is_hidden(), "bar not ready")
+    await click(pg, f'[data-fusel="{shown[0]}"]', w); await click(pg, f'[data-fusel="{shown[1]}"]', w)
+    check(pg.url.endswith("#/followups"), "ticking opened a contact")
+    check("2 selected" in await pg.locator("#fuCount").inner_text(), "count not shown")
+    await click(pg, '[data-act="fu-bulk-done"]', w)
+    check("Mark 2 follow-ups done?" in await pg.locator("#modal").inner_text(), "confirm text")
+    await click(pg, '#modal [data-m="ok"]', w); await pg.wait_for_timeout(200)
+    s = await state(pg); by = {c["id"]: c for c in s["contacts"]}
+    check(len(s["contacts"]) == n0, "contacts were deleted")
+    for cid in shown[:2]:
+        check(by[cid]["nextStep"] == "" and by[cid]["nextDue"] == "" and by[cid]["nextTime"] == "", f"{cid} not cleared")
+        check(any(a["contactId"] == cid and a["text"].startswith("Done:") for a in s["activities"]), f"{cid} done not logged")
+    check(await pg.locator(f'[data-fusel="{shown[0]}"]').count() == 0, "row still listed")
+    # Select all
+    left = await pg.locator("[data-fusel]").count()
+    await click(pg, '#fuAll', w)
+    check(f"{left} selected" in await pg.locator("#fuCount").inner_text(), "select all count")
+    await click(pg, '[data-act="fu-bulk-done"]', w); await click(pg, '#modal [data-m="ok"]', w); await pg.wait_for_timeout(200)
+    check(await pg.locator("[data-fusel]").count() == 0 and len((await state(pg))["contacts"]) == n0, "select all did not clear the list, or deleted contacts")
+    # B. Google (mocked): calendar events removed, one write per tab
+    await pg.context.add_init_script("""
+      window.__calls = [];
+      window.google = { accounts: { oauth2: { initTokenClient: (o) => ({ requestAccessToken: () => setTimeout(() => o.callback({access_token: 'tok', expires_in: 3600}), 10) }), revoke: () => {} } } };
+      const realFetch = window.fetch;
+      window.fetch = async (url, opts = {}) => {
+        url = String(url);
+        if (!/googleapis\\.com/.test(url)) return realFetch(url, opts);
+        window.__calls.push({url, method: opts.method || 'GET', body: opts.body || ''});
+        const J = (o) => new Response(JSON.stringify(o), {status: 200, headers: {'Content-Type': 'application/json'}});
+        if (url.includes('/calendar/v3/') && (opts.method || 'GET') === 'DELETE') return new Response(null, {status: 204});
+        if (url.includes('/drive/v3/files')) return J({files: [{id: 'SHEET1'}]});
+        if (url.includes('values:batchGet')) return J({valueRanges: [
+          {values: [['id','name','nextStep','nextDue','calEventId','createdAt','updatedAt','nextTime'],
+                    ['f1','Fu One','Call','2030-01-10','E1','x','x','10:00'], ['f2','Fu Two','Email','2030-01-11','','x','x',''], ['f3','Fu Keep','Visit','2030-01-12','E3','x','x','']]},
+          {values: []}, {values: [['id','contactId','date','type','text']]}, {values: []}]});
+        return J({});
+      };
+    """)
+    await pg.goto(BASE + "#/settings"); await pg.wait_for_selector("#view h1")
+    await pg.evaluate("localStorage.setItem('ccc-crm.clientId', JSON.stringify('test.apps.googleusercontent.com')); localStorage.removeItem('ccc-crm.data')")
+    await pg.check("input[name=src][value=google]"); await pg.wait_for_timeout(100)
+    await pg.evaluate("const s=document.createElement('script'); s.src='https://accounts.google.com/gsi/client'; document.head.appendChild(s)")
+    await click(pg, '[data-act="g-connect"]', w); await pg.wait_for_timeout(800)
+    await nav(pg, "followups"); await pg.wait_for_timeout(150)
+    await click(pg, '[data-fusel="f1"]', w); await click(pg, '[data-fusel="f2"]', w)
+    await click(pg, '[data-act="fu-bulk-done"]', w)
+    check("Google Calendar" in await pg.locator("#modal").inner_text(), "confirm does not mention the calendar")
+    await pg.evaluate("window.__calls = []")
+    await click(pg, '#modal [data-m="ok"]', w); await pg.wait_for_timeout(1200)
+    calls = await pg.evaluate("window.__calls")
+    dels = [c["url"].rsplit("/", 1)[-1] for c in calls if c["method"] == "DELETE"]
+    check(dels == ["E1"], f"calendar deletes {dels}")
+    puts = {t: [c for c in calls if c["method"] == "PUT" and f"/{t}!A1" in c["url"].replace("%21", "!")] for t in ("Contacts", "Activities")}
+    check(all(len(v) == 1 for v in puts.values()), f"writes per tab {[(k, len(v)) for k, v in puts.items()]}")
+    rows = json.loads(puts["Contacts"][0]["body"])["values"]; head = rows[0]
+    left = {r[0]: r[head.index("nextStep")] for r in rows[1:]}
+    check(left == {"f1": "", "f2": "", "f3": "Visit"}, f"Sheet next steps {left}")
+    acts = json.loads(puts["Activities"][0]["body"])["values"][1:]
+    check(sorted(r[1] for r in acts) == ["f1", "f2"], f"activity rows {acts}")
+    note(f"demo: ticked 2 -> 'Mark 2 follow-ups done?' -> cleared + 'Done:' logged, contacts kept ({n0}); select all cleared the rest. Google: DELETE {dels}; one write each to Contacts/Activities; Sheet next steps {left}")
+
 # ------------------------------------------------------------------ runner
 async def main():
     only = set(int(x) for x in sys.argv[1:]) if len(sys.argv) > 1 else None
@@ -875,7 +942,7 @@ async def main():
                     row[wname] = "PASS"
                 except Exception as e:
                     row[wname] = "FAIL: " + (str(e) if isinstance(e, Fail) else traceback.format_exc(limit=2).strip().splitlines()[-1])[:300]
-                if errs and row[wname] == "PASS" and tid not in (15, 31, 32, 33, 34, 36, 37):  # Google-mock tests load a stand-in GSI script tag that 404s
+                if errs and row[wname] == "PASS" and tid not in (15, 31, 32, 33, 34, 36, 37, 38):  # Google-mock tests load a stand-in GSI script tag that 404s
                     row[wname] = "FAIL: console errors " + "; ".join(errs)[:200]
                 row[wname + "_actual"] = "; ".join(NOTES); row[wname + "_secs"] = round(time.time() - t0, 1)
                 await ctx.close()

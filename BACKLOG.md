@@ -12,17 +12,18 @@ _(none)_
 
 ## Testing
 
-_(none)_
+### CRM-011 · Feature · S — Bulk "mark done" on the Follow-ups page
+As Sarah, I want to tick follow-ups on the Follow-ups page (or select all) and mark them done in one go, on my live CRM and in the demo.
+- [x] Checkbox on each follow-up (Overdue, Due this week, Coming up), Select all, "N selected", ✓ Mark selected done, Clear.
+- [x] Marks done, doesn't delete: each is logged "Done: …" on its contact, next step/date/time cleared, Google Calendar event removed; contacts stay.
+- [x] One write per Sheet tab on the live CRM. Works the same in `?demo`.
+- Approved 2026-12-05 ("bulk delete or mark all complete"). Passes 38/38 at both widths (test 38). Waiting on Sarah's check.
 
 ## Ready
 
 _(none)_
 
 ## Backlog
-
-### CRM-011 · Feature · S — Bulk actions on the Follow-ups page
-As Sarah, I want to tick follow-ups on the Follow-ups page and clear them in one go, on my live CRM and in the demo.
-- Raised 2026-12-05. Scope question open (mark done vs. delete the contact). Needs Sarah's answer before Ready.
 
 ### CRM-012 · UX · S — One-step next step + calendar
 As Sarah, I want setting a next step and putting it on my calendar to be one click, from New contact and from the contact page.

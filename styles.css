@@ -112,6 +112,10 @@ a.row:hover { background: color-mix(in srgb, var(--accent) 5%, var(--surface)); 
 .fu-row { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 12px 16px; border-top: 1px solid var(--line); flex-wrap: wrap; }
 .fu-row:first-child { border-top: 0; }
 .fu-row .who { min-width: 0; flex: 1 1 260px; }
+.fu-row .fu-sel { flex: 0 0 auto; align-self: center; }
+.sel-inline { display: flex; align-items: center; gap: 8px; font-weight: 700; cursor: pointer; }
+.sel-inline input { width: 18px; height: 18px; margin: 0; }
+.fubar #fuCount { margin-right: auto; }
 .fu-row .who a { font-weight: 700; text-decoration: none; }
 
 /* ---------- contact page ---------- */

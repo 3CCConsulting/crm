@@ -65,6 +65,7 @@
   // CRM-009: tick contacts on the Contacts page and delete them in one go (demo data and Google).
   const bulkOn = () => true;
   const sel = new Set();
+  const fuSel = new Set(); // CRM-011: follow-ups ticked on the Follow-ups page
   const demoLabel = () => demoTab ? "Demo (this tab only)" : "Saved on this device";
   const clientId = () => local.get("clientId", "") || (C.google && C.google.clientId) || "";
   let googleReady = false, lastLoad = 0;
@@ -115,6 +116,21 @@
     const bar = $("#bulkbar"); if (!bar) return;
     bar.hidden = sel.size === 0; $("#selCount").textContent = `${sel.size} selected`;
     const all = $("#selAll"); if (all) all.checked = sel.size > 0 && sel.size === document.querySelectorAll("[data-sel]").length;
+  }
+  function updateFuBar() {
+    const n = fuSel.size, all = $("#fuAll"); if (!all) return;
+    $("#fuCount").textContent = n ? `${n} selected` : "";
+    document.querySelectorAll('[data-act="fu-bulk-done"], [data-act="fu-bulk-clear"]').forEach(b => { b.hidden = !n; });
+    all.checked = n > 0 && n === document.querySelectorAll("[data-fusel]").length;
+  }
+  function markFollowupsDone(ids) {
+    const now = new Date().toISOString();
+    ids.map(contactById).filter(c => c && c.nextStep).forEach(c => {
+      S.activities.push({ id: uid(), contactId: c.id, date: now, type: "Note", text: "Done: " + c.nextStep });
+      removeCalEvent(c.calEventId);
+      Object.assign(c, { nextStep: "", nextDue: "", nextTime: "", calEventId: "", updatedAt: now });
+    });
+    persist("contacts"); persist("activities");
   }
   function deleteContacts(ids) {
     const gone = new Set(ids);
@@ -469,11 +485,17 @@
 
   V.followups = () => {
     const f = followups(); const [ws, we] = weekRange(); const t = today();
-    const row = c => `<div class="fu-row" data-cid="${esc(c.id)}"><div class="who"><a href="#/contact/${esc(c.id)}">${esc(c.name)}</a> <span class="muted small">${esc(c.company || "")}</span><div>${esc(c.nextStep || "")}</div></div>
+    const shownIds = new Set([...f.overdue, ...f.week, ...f.later].map(c => c.id));
+    [...fuSel].forEach(id => { if (!shownIds.has(id)) fuSel.delete(id); });
+    const row = c => `<div class="fu-row" data-cid="${esc(c.id)}"><label class="sel fu-sel"><input type="checkbox" data-fusel="${esc(c.id)}" ${fuSel.has(c.id) ? "checked" : ""} aria-label="Select follow-up for ${esc(c.name)}"></label><div class="who"><a href="#/contact/${esc(c.id)}">${esc(c.name)}</a> <span class="muted small">${esc(c.company || "")}</span><div>${esc(c.nextStep || "")}</div></div>
       <span class="pill ${c.nextDue < t ? "bad" : "warn"}">${c.nextDue === t ? "Today" : fmtDate(c.nextDue)}${normTime(c.nextTime) ? " " + fmtTime(c.nextTime) : ""}</span>
       <span class="actions"><button class="btn small good" data-act="fu-done" data-id="${esc(c.id)}">✓ Done</button><button class="btn small" data-act="fu-cal" data-id="${esc(c.id)}">${source() === "google" && googleReady ? "To calendar" : ".ics"}</button></span></div>`;
     const sec = (title, list, id, emptyText) => `<section class="panel" id="${id}" style="padding:0"><h2 style="padding:16px 16px 0">${title} <span class="muted small">(${list.length})</span></h2><div class="list" style="border:0;box-shadow:none">${list.map(row).join("") || `<div class="empty">${emptyText}</div>`}</div></section>`;
+    const bar = shownIds.size ? `<div class="bulkbar fubar" id="fubar"><label class="sel-inline"><input type="checkbox" id="fuAll" ${fuSel.size && fuSel.size === shownIds.size ? "checked" : ""}> Select all</label>
+        <span id="fuCount" class="muted">${fuSel.size ? fuSel.size + " selected" : ""}</span>
+        <button class="btn good small" data-act="fu-bulk-done" ${fuSel.size ? "" : "hidden"}>✓ Mark selected done</button><button class="btn small" data-act="fu-bulk-clear" ${fuSel.size ? "" : "hidden"}>Clear</button></div>` : "";
     return `<div class="page-head"><div><h1>Follow-ups</h1><div class="sub">This week: ${fmtDate(ws)} – ${fmtDate(we)}</div></div></div>
+      ${bar}
       ${sec("Overdue", f.overdue, "fu-overdue", "Nothing overdue.")}
       ${sec("Due this week", f.week, "fu-week", "Nothing else due this week.")}
       ${sec("Coming up", f.later, "fu-later", "Nothing scheduled after this week.")}
@@ -621,6 +643,12 @@
       const id = act === "fu-cal" ? b.dataset.id : a;
       if (act === "cal") { const f = $("#nextform"); const d = Object.fromEntries(new FormData(f)); const c = contactById(id); if (d.nextStep !== c.nextStep || d.nextDue !== c.nextDue || normTime(d.nextTime) !== normTime(c.nextTime)) { if (d.nextStep && !d.nextDue) { toast("Pick a due date"); return; } upsert("contacts", { id, nextStep: d.nextStep.trim(), nextDue: d.nextDue, nextTime: normTime(d.nextTime) }); } }
       await pushToCalendar(contactById(id)); if (act === "cal") render();
+    } else if (act === "fu-bulk-clear") { fuSel.clear(); render();
+    } else if (act === "fu-bulk-done") {
+      const ids = [...fuSel].filter(id => { const c = contactById(id); return c && c.nextStep; }); if (!ids.length) return;
+      const n = ids.length, what = n === 1 ? "1 follow-up" : `${n} follow-ups`;
+      if (!(await confirmBox(`Mark ${what} done?`, `Each one is logged as done on its contact${source() === "google" ? " and taken off your Google Calendar" : ""}. The contacts stay.`, "Mark done"))) return;
+      markFollowupsDone(ids); fuSel.clear(); toast(`Marked ${what} done`); render();
     } else if (act === "bulk-clear") { sel.clear(); $("#clist").innerHTML = contactRows($("#cq").value, $("#ctype").value); updateBulkBar();
     } else if (act === "bulk-del") {
       const ids = [...sel].filter(id => contactById(id)); if (!ids.length) return;
@@ -647,6 +675,8 @@
     const t = e.target;
     if (t.matches("select.move")) { moveDeal(t.dataset.move, t.value); return; }
     if (t.matches("[data-sel]")) { t.checked ? sel.add(t.dataset.sel) : sel.delete(t.dataset.sel); updateBulkBar(); return; }
+    if (t.matches("[data-fusel]")) { t.checked ? fuSel.add(t.dataset.fusel) : fuSel.delete(t.dataset.fusel); updateFuBar(); return; }
+    if (t.id === "fuAll") { document.querySelectorAll("[data-fusel]").forEach(cb => { cb.checked = t.checked; t.checked ? fuSel.add(cb.dataset.fusel) : fuSel.delete(cb.dataset.fusel); }); updateFuBar(); return; }
     if (t.id === "selAll") { document.querySelectorAll("[data-sel]").forEach(cb => { cb.checked = t.checked; t.checked ? sel.add(cb.dataset.sel) : sel.delete(cb.dataset.sel); }); updateBulkBar(); return; }
     if (t.id === "ctype") { local.set("ctype", t.value); $("#clist").innerHTML = contactRows($("#cq").value, t.value); }
     if (t.name === "valueType" && t.form && t.form.id === "dform") {

@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#1B3A5C">
 <meta name="robots" content="noindex, nofollow">
 <title>CRM</title>
-<link rel="stylesheet" href="styles.css?v=3">
+<link rel="stylesheet" href="styles.css?v=4">
 </head>
 <body>
 <header class="topbar">
@@ -35,7 +35,7 @@
     (function next(i) {
       if (i >= files.length) return;
       var s = document.createElement('script');
-      s.src = files[i] + '?v=8';  // bump on every release so browsers fetch the new files
+      s.src = files[i] + '?v=9';  // bump on every release so browsers fetch the new files
       s.onload = function () { next(i + 1); };
       document.body.appendChild(s);
     })(0);
