@@ -1,4 +1,4 @@
-"""CRM QA suite: 31 test cases, each run at desktop (1280x800) and phone (390x844, touch)."""
+"""CRM QA suite: 32 test cases, each run at desktop (1280x800) and phone (390x844, touch)."""
 import asyncio, json, re, sys, time, traceback
 from datetime import date, timedelta
 from playwright.async_api import async_playwright
@@ -546,6 +546,66 @@ async def t31(pg, w, errs):
     check(not any(c["method"] == "PUT" and ("Deals" in c["url"] or "Activities" in c["url"]) for c in calls), "unchanged tabs were rewritten")
     note(f"4 rows loaded (1 blank id, 2 sharing 'dup1', 1 good); ids after load {ids}; good ids and timestamps kept; both fixed rows opened; 1 write-back to Contacts, none to Deals/Activities")
 
+@test(32, "Google mode (mocked APIs): Done, clearing the next step, or deleting a contact removes its calendar event")
+async def t32(pg, w, errs):
+    await pg.add_init_script("""
+      window.__calls = [];
+      window.google = { accounts: { oauth2: { initTokenClient: (o) => ({ requestAccessToken: () => setTimeout(() => o.callback({access_token: 'tok', expires_in: 3600}), 10) }), revoke: () => {} } } };
+      const realFetch = window.fetch;
+      window.fetch = async (url, opts = {}) => {
+        url = String(url);
+        if (!/googleapis\\.com/.test(url)) return realFetch(url, opts);
+        const method = opts.method || 'GET';
+        window.__calls.push({url, method});
+        const J = (o, st = 200) => new Response(JSON.stringify(o), {status: st, headers: {'Content-Type': 'application/json'}});
+        if (url.includes('/calendar/v3/') && method === 'DELETE') {
+          if (url.endsWith('/E3')) return J({error: {message: 'Resource has been deleted'}}, 410);
+          if (url.endsWith('/E4')) return J({error: {message: 'Backend Error'}}, 500);
+          return new Response(null, {status: 204});
+        }
+        if (url.includes('/drive/v3/files')) return J({files: [{id: 'SHEET1'}]});
+        if (url.includes('values:batchGet')) return J({valueRanges: [
+          {values: [['id','name','company','nextStep','nextDue','calEventId','createdAt','updatedAt'],
+                    ['g1','Done Here','A Co','Call','2030-01-10','E1','2026-12-01T00:00:00Z','2026-12-01T00:00:00Z'],
+                    ['g2','Clear Me','B Co','Email','2030-01-11','E2','2026-12-01T00:00:00Z','2026-12-01T00:00:00Z'],
+                    ['g3','Delete Me','C Co','Visit','2030-01-12','E3','2026-12-01T00:00:00Z','2026-12-01T00:00:00Z'],
+                    ['g4','Fail Delete','D Co','Quote','2030-01-15','E4','2026-12-01T00:00:00Z','2026-12-01T00:00:00Z']]},
+          {values: []}, {values: []}, {values: []}]});
+        return J({});
+      };
+    """)
+    await pg.goto(BASE + "#/settings"); await pg.wait_for_selector("#view h1")
+    await pg.evaluate("localStorage.setItem('ccc-crm.clientId', JSON.stringify('test.apps.googleusercontent.com')); localStorage.removeItem('ccc-crm.data')")
+    await pg.check("input[name=src][value=google]"); await pg.wait_for_timeout(100)
+    await pg.evaluate("const s=document.createElement('script'); s.src='https://accounts.google.com/gsi/client'; document.head.appendChild(s)")
+    await click(pg, '[data-act="g-connect"]', w); await pg.wait_for_timeout(800)
+    dels = lambda calls: [c["url"].rsplit("/", 1)[-1] for c in calls if c["method"] == "DELETE" and "/calendar/v3/" in c["url"]]
+    # 1. Done on the contact page
+    await nav(pg, "contact/g1"); await pg.wait_for_timeout(150)
+    await click(pg, '[data-act="next-done"]', w); await pg.wait_for_timeout(300)
+    # 2. Clear the next step and save
+    await nav(pg, "contact/g2"); await pg.wait_for_timeout(150)
+    await pg.fill("#nextform [name=nextStep]", ""); await click(pg, '#nextform button[type=submit]', w); await pg.wait_for_timeout(300)
+    # 3. Delete the contact (event already gone: 410)
+    await nav(pg, "contact/g3"); await pg.wait_for_timeout(150)
+    await click(pg, '[data-act="del-contact"]', w); await click(pg, '#modal [data-m="ok"]', w); await pg.wait_for_timeout(300)
+    toasts_ok = await pg.locator("#toasts").inner_text()
+    # 4. Done on the Follow-ups page (calendar delete fails: 500)
+    await nav(pg, "followups"); await pg.wait_for_timeout(150)
+    await click(pg, '[data-act="fu-done"][data-id="g4"]', w); await pg.wait_for_timeout(300)
+    toasts_fail = await pg.locator("#toasts").inner_text()
+    calls = await pg.evaluate("window.__calls")
+    d = dels(calls)
+    check(sorted(d) == ["E1", "E2", "E3", "E4"], f"calendar deletes {d}")
+    s = await state(pg); by = {c["id"]: c for c in s["contacts"]}
+    check(by["g1"]["calEventId"] == "" and by["g1"]["nextStep"] == "", "g1 not cleared")
+    check(by["g2"]["calEventId"] == "" and by["g2"]["nextStep"] == "", "g2 not cleared")
+    check("g3" not in by, "g3 not deleted")
+    check(by["g4"]["calEventId"] == "" and by["g4"]["nextStep"] == "", "g4 Done did not go through after failed delete")
+    check("Couldn't remove" not in toasts_ok, f"error shown for already-deleted event: {toasts_ok!r}")
+    check("Couldn't remove the calendar event" in toasts_fail, "no message when the calendar delete failed")
+    note(f"calendar DELETEs {sorted(d)}; g1/g2/g4 next step and event id cleared, g3 deleted; 410 silent; 500 shows message and Done still applied")
+
 # ------------------------------------------------------------------ runner
 async def main():
     only = set(int(x) for x in sys.argv[1:]) if len(sys.argv) > 1 else None
@@ -567,7 +627,7 @@ async def main():
                     row[wname] = "PASS"
                 except Exception as e:
                     row[wname] = "FAIL: " + (str(e) if isinstance(e, Fail) else traceback.format_exc(limit=2).strip().splitlines()[-1])[:300]
-                if errs and row[wname] == "PASS" and tid not in (15, 31):  # Google-mock tests load a stand-in GSI script tag that 404s
+                if errs and row[wname] == "PASS" and tid not in (15, 31, 32):  # Google-mock tests load a stand-in GSI script tag that 404s
                     row[wname] = "FAIL: console errors " + "; ".join(errs)[:200]
                 row[wname + "_actual"] = "; ".join(NOTES); row[wname + "_secs"] = round(time.time() - t0, 1)
                 await ctx.close()

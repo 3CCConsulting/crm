@@ -256,6 +256,11 @@
       toast("Calendar file downloaded");
     }
   }
+  // Take a contact's follow-up off Google Calendar. Never blocks the action that called it.
+  function removeCalEvent(eventId) {
+    if (!eventId || source() !== "google" || !googleReady) return;
+    G.deleteEvent(eventId).catch(e => toast("Couldn't remove the calendar event: " + e.message));
+  }
   const calLabel = () => source() === "google" && googleReady ? "Add to Google Calendar" : "Add to calendar (.ics)";
 
   // ---------- views ----------
@@ -522,7 +527,9 @@
       if (data.nextStep && !data.nextDue) { toast("Pick a due date"); return; }
       const before = contactById(a);
       const changed = before.nextStep !== data.nextStep || before.nextDue !== data.nextDue;
-      upsert("contacts", { id: a, nextStep: data.nextStep.trim(), nextDue: data.nextStep.trim() ? data.nextDue : "" });
+      const cleared = !data.nextStep.trim() && before.calEventId;
+      upsert("contacts", { id: a, nextStep: data.nextStep.trim(), nextDue: data.nextStep.trim() ? data.nextDue : "", ...(cleared ? { calEventId: "" } : {}) });
+      if (cleared) removeCalEvent(before.calEventId);
       toast("Next step saved"); render();
       if (changed && before.calEventId && source() === "google" && googleReady && data.nextStep) pushToCalendar(contactById(a));
     } else if (f.id === "actform") {
@@ -561,7 +568,9 @@
     else if (act === "next-done" || act === "fu-done") {
       const id = act === "fu-done" ? b.dataset.id : a; const c = contactById(id); if (!c || !c.nextStep) return;
       logActivity(id, "Note", "Done: " + c.nextStep);
+      const evt = c.calEventId;
       upsert("contacts", { id, nextStep: "", nextDue: "", calEventId: "" });
+      removeCalEvent(evt);
       toast("Marked done. Set the next step when you're ready."); render();
     } else if (act === "cal" || act === "fu-cal") {
       const id = act === "fu-cal" ? b.dataset.id : a;
@@ -570,6 +579,7 @@
     } else if (act === "del-contact") {
       const c = contactById(a); if (!(await confirmBox("Delete contact?", `This removes ${c.name}, their deals and activity log. It can't be undone.`))) return;
       S.deals = S.deals.filter(d => d.contactId !== a); S.activities = S.activities.filter(x => x.contactId !== a);
+      removeCalEvent(c.calEventId);
       removeRow("contacts", a); persist("deals"); persist("activities"); toast("Contact deleted"); location.hash = "#/contacts";
     } else if (act === "del-deal") {
       if (!(await confirmBox("Delete deal?", "This deal will be removed. It can't be undone."))) return;

@@ -147,9 +147,15 @@ window.GoogleAdapter = (function () {
     const r = await api(CAL, { method: "POST", body: JSON.stringify(body) });
     return r.id;
   }
+  // Remove a follow-up event. An event already gone (deleted by hand) is not an error.
+  async function deleteEvent(id) {
+    if (!id) return;
+    try { await api(`${CAL}/${encodeURIComponent(id)}`, { method: "DELETE" }); }
+    catch (e) { if (e.status !== 404 && e.status !== 410) throw e; }
+  }
 
   return {
-    init, signIn, signOut, load, save, pushEvent, hasToken,
+    init, signIn, signOut, load, save, pushEvent, deleteEvent, hasToken,
     sheetUrl: () => sheetId ? `https://docs.google.com/spreadsheets/d/${sheetId}/edit` : "",
     isBusy: busy
   };
