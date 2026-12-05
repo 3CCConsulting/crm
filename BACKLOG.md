@@ -12,18 +12,19 @@ _(none)_
 
 ## Testing
 
-### CRM-002 · Bug · S — New tab needs Connect again (D-04)
-As Sarah, when I open the CRM in a new tab (e.g. from a calendar event's Open in CRM link), I want it to load my data without clicking Connect.
-- [x] A new tab in the same browser loads Google data without a Connect click while the sign-in is still valid.
-- [x] After the sign-in expires, the Reconnect banner still appears as today.
-- [x] Disconnect in Settings signs out every tab.
-- Sign-in now shared by every tab of the browser (kept in localStorage instead of per-tab sessionStorage, still the 1-hour Google token); other tabs follow Disconnect, reconnect and expiry. Passes 33/33 at both widths (test 33). Waiting on Sarah's live check: click Open in CRM in a calendar event; the new tab opens connected.
+_(none)_
 
 ## Ready
 
 _(none)_
 
 ## Backlog
+
+### CRM-008 · Feature · S — Pick a time for a follow-up
+As Sarah, I want to set the time of a follow-up, not just the date, so calendar events land when I'll actually make the call.
+- Raised 2026-12-05. Today every follow-up event is 9:00 AM (config `calendar.eventTime`).
+- Proposed: an optional time box next to Due; blank keeps 9:00. Adds a `nextTime` column to the Contacts tab, so it needs Sarah's OK (charter: Sheet column change).
+- Acceptance: time shows on the contact and Follow-ups pages; calendar event uses it; blank = 9:00; existing rows unaffected.
 
 ### CRM-003 · Feature · L — Microsoft 365 version
 As a business on Microsoft 365, I want the CRM to keep data in Excel in OneDrive and follow-ups in Outlook Calendar.
@@ -46,6 +47,7 @@ As CCC, I want a defined way to scope a client CRM build, set it up in the clien
 
 ## Done
 
+- 2026-12-05 · CRM-002 (D-04) · One Google sign-in covers every tab; tabs follow Disconnect, reconnect and expiry (2a8e91f, test 33). Sarah's live check passed 2026-12-05: Open in CRM from a calendar event opened the contact already connected.
 - 2026-12-05 · CRM-001 (D-03) · Done, clearing the next step, or deleting a contact removes the Google Calendar event (8b0b9e2, test 32). Sarah's real-Calendar check passed 2026-12-05.
 - 2026-12-04 · D-06 · Sheet rows with blank or repeated ids get a unique id on load (test 31).
 - 2026-12-04 · D-05 · SETUP-GOOGLE.md: no-organization path, troubleshooting.
