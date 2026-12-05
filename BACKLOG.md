@@ -12,6 +12,13 @@ _(none)_
 
 ## Testing
 
+### CRM-012 · UX · S — One-click next step + calendar
+As Sarah, I want setting a next step and putting it on my calendar to be one click, from New contact and from the contact page.
+- [x] New contact: "Add to Google Calendar" box next to Time, ticked by default when connected; Create contact saves and adds the event.
+- [x] Contact page: "On my Google Calendar" box; Save next step adds or updates the event; unticking and saving takes it off the calendar (step kept). Separate calendar button removed when connected.
+- [x] Demo / not connected: no box; the .ics button stays.
+- Approved 2026-12-05. Passes 41/41 (test 41; tests 15 and 36 updated). Waiting on Sarah's live check.
+
 ### CRM-015 · Bug · S — Next step boxes refill after Done
 As Sarah, when I click ✓ Done I want the Next step boxes to stay empty so I don't re-save an old step by accident.
 - Cause: the browser's autofill refilled the boxes (blue shading in Sarah's screenshot); clicking Save or the calendar button then re-saved the old step.
@@ -40,10 +47,6 @@ As Sarah, I want to tick follow-ups on the Follow-ups page (or select all) and m
 _(none)_
 
 ## Backlog
-
-### CRM-012 · UX · S — One-step next step + calendar
-As Sarah, I want setting a next step and putting it on my calendar to be one click, from New contact and from the contact page.
-- Raised 2026-12-05. Proposed: an "Add to Google Calendar" checkbox (on by default when connected) next to Time in both forms; Save then saves and pushes the event; the separate calendar button goes away. Needs Sarah's OK.
 
 ### CRM-003 · Feature · L — Microsoft 365 version
 As a business on Microsoft 365, I want the CRM to keep data in Excel in OneDrive and follow-ups in Outlook Calendar.

@@ -53,6 +53,7 @@ Use this when Internal isn't offered (the project shows **No organization**).
 - **Sessions last about an hour.** After that, the app shows a **Reconnect** button. One tap and you're back. Nothing is lost while the app is open; unsaved changes are flagged.
 - **Backups:** the sheet *is* your database. Open it any time from Settings → *Open my Google Sheet*. Google keeps version history (File → Version history).
 - **Don't rename the sheet's tabs or header row.** Adding rows by hand in the sheet works; reload the app to see them. If you leave the id (column A) blank, the app fills one in when it loads.
+- **One click to the calendar:** when you're connected, New contact has an *Add to Google Calendar* box (ticked by default) and the contact page has *On my Google Calendar*. Saving puts the follow-up on your calendar or updates it; untick and save to take it off.
 - **Follow-up times** are saved in a `nextTime` column at the end of the Contacts tab (added automatically). Blank means 9:00 AM.
 - **Reload the app after editing the sheet, before you change anything in the app.** Each save from the app rewrites that whole tab, so an app that's still showing old data can overwrite your sheet edits.
 - **Follow-up times use your device's time zone** (9:00 AM local). If an event shows at the wrong hour in Google Calendar, check Calendar → **Settings → General → Time zone**; a calendar set to UTC shows a 9:00 AM Eastern event at 2:00 PM.

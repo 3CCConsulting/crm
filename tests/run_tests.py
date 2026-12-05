@@ -1,4 +1,4 @@
-"""CRM QA suite: 40 test cases, each run at desktop (1280x800) and phone (390x844, touch)."""
+"""CRM QA suite: 41 test cases, each run at desktop (1280x800) and phone (390x844, touch)."""
 import asyncio, json, re, sys, time, traceback
 from datetime import date, timedelta
 from playwright.async_api import async_playwright
@@ -275,7 +275,6 @@ async def t15(pg, w, errs):
     check(put, "no write to Contacts tab")
     body = json.loads(put[-1]["body"])
     check(body["values"][0][0] == "id" and any("Sheet Person" in r for r in body["values"][1:]), "Contacts write missing header or row")
-    await click(pg, '[data-act="cal"]', w); await pg.wait_for_timeout(300)
     calls = await pg.evaluate("window.__calls")
     ev = [c for c in calls if "/calendar/v3/" in c["url"] and c["method"] == "POST"]
     check(ev, "no calendar POST")
@@ -792,8 +791,8 @@ async def t36(pg, w, errs):
     k = (await state(pg))["contacts"][0]
     check(k["name"] == "Kept Row" and k["nextTime"] == "", "old Sheet row not read")
     await nav(pg, "contact/k1"); await pg.wait_for_timeout(150)
-    await pg.fill("#nextform [name=nextTime]", "15:45"); await click(pg, '#nextform button[type=submit]', w); await pg.wait_for_timeout(900)
-    await click(pg, '[data-act="cal"]', w); await pg.wait_for_timeout(400)
+    await pg.fill("#nextform [name=nextTime]", "15:45"); await pg.check("#nextform [name=onCal]")
+    await click(pg, '#nextform button[type=submit]', w); await pg.wait_for_timeout(1200)
     calls = await pg.evaluate("window.__calls")
     ev = json.loads([c for c in calls if "/calendar/v3/" in c["url"] and c["method"] == "POST"][-1]["body"])
     check(ev["start"]["dateTime"] == "2030-01-15T15:45:00" and ev["end"]["dateTime"] == "2030-01-15T16:00:00", f"event {ev['start']} {ev['end']}")
@@ -958,6 +957,63 @@ async def t40(pg, w, errs):
     check(nac and all(v == "off" for v in nac), f"new contact autocomplete {nac}")
     note(f"nextform + {len(ac) - 1} inputs autocomplete=off; after Done boxes {vals}, Done disabled; New contact {len(nac)} inputs autocomplete=off")
 
+@test(41, "Google mode (mocked APIs): one-click calendar from New contact and the contact page (CRM-012)")
+async def t41(pg, w, errs):
+    await pg.add_init_script("""
+      window.__calls = []; window.__n = 0;
+      window.google = { accounts: { oauth2: { initTokenClient: (o) => ({ requestAccessToken: () => setTimeout(() => o.callback({access_token: 'tok', expires_in: 3600}), 10) }), revoke: () => {} } } };
+      const realFetch = window.fetch;
+      window.fetch = async (url, opts = {}) => {
+        url = String(url);
+        if (!/googleapis\\.com/.test(url)) return realFetch(url, opts);
+        const m = opts.method || 'GET';
+        window.__calls.push({url, method: m, body: opts.body || ''});
+        const J = (o) => new Response(JSON.stringify(o), {status: 200, headers: {'Content-Type': 'application/json'}});
+        if (url.includes('/calendar/v3/')) { if (m === 'DELETE') return new Response(null, {status: 204}); if (m === 'PATCH') return J({id: url.split('/').pop()}); return J({id: 'EV' + (++window.__n)}); }
+        if (url.includes('/drive/v3/files')) return J({files: [{id: 'SHEET1'}]});
+        if (url.includes('values:batchGet')) return J({valueRanges: [{values: [['id','name']]}, {values: []}, {values: []}, {values: []}]});
+        return J({});
+      };
+    """)
+    await pg.goto(BASE + "#/settings"); await pg.wait_for_selector("#view h1")
+    await pg.evaluate("localStorage.setItem('ccc-crm.clientId', JSON.stringify('test.apps.googleusercontent.com')); localStorage.removeItem('ccc-crm.data')")
+    await pg.check("input[name=src][value=google]"); await pg.wait_for_timeout(100)
+    await pg.evaluate("const s=document.createElement('script'); s.src='https://accounts.google.com/gsi/client'; document.head.appendChild(s)")
+    await click(pg, '[data-act="g-connect"]', w); await pg.wait_for_timeout(800)
+    cal = lambda calls, m: [c for c in calls if "/calendar/v3/" in c["url"] and c["method"] == m]
+    # 1. New contact, box ticked by default: one click creates contact + event at the chosen time
+    await nav(pg, "contact/new")
+    check(await pg.locator("#cform [name=addCal]").is_checked(), "Add to Google Calendar not ticked by default")
+    await pg.fill("#cform [name=name]", "One Click"); await pg.fill("#cform [name=nextStep]", "Call"); await pg.fill("#cform [name=nextDue]", "2030-02-03"); await pg.fill("#cform [name=nextTime]", "13:15")
+    await click(pg, '#cform button[type=submit]', w); await pg.wait_for_timeout(900)
+    posts = cal(await pg.evaluate("window.__calls"), "POST")
+    check(len(posts) == 1 and json.loads(posts[0]["body"])["start"]["dateTime"] == "2030-02-03T13:15:00", "no event from Create contact")
+    c1 = next(c for c in (await state(pg))["contacts"] if c["name"] == "One Click")
+    check(c1["calEventId"] == "EV1", "event id not saved")
+    check(await pg.locator('[data-act="cal"]').count() == 0, "separate calendar button still shown when connected")
+    check(await pg.locator("#nextform [name=onCal]").is_checked() and "On your calendar" in await pg.locator("#nextform").inner_text(), "contact page does not show it on the calendar")
+    # 2. Change the time and Save: event updated in place
+    await pg.fill("#nextform [name=nextTime]", "16:00"); await click(pg, '#nextform button[type=submit]', w); await pg.wait_for_timeout(900)
+    calls = await pg.evaluate("window.__calls")
+    patches = cal(calls, "PATCH")
+    check(len(patches) == 1 and patches[0]["url"].endswith("/EV1") and json.loads(patches[0]["body"])["start"]["dateTime"] == "2030-02-03T16:00:00", "event not updated")
+    check(len(cal(calls, "POST")) == 1, "a second event was created")
+    # 3. Untick and Save: event removed, step kept
+    await pg.uncheck("#nextform [name=onCal]"); await click(pg, '#nextform button[type=submit]', w); await pg.wait_for_timeout(700)
+    calls = await pg.evaluate("window.__calls")
+    check([c["url"].rsplit("/", 1)[-1] for c in cal(calls, "DELETE")] == ["EV1"], "event not removed when unticked")
+    c1 = next(c for c in (await state(pg))["contacts"] if c["name"] == "One Click")
+    check(c1["calEventId"] == "" and c1["nextStep"] == "Call", f"after untick {c1['calEventId']!r} {c1['nextStep']!r}")
+    # 4. New contact with the box unticked: no event
+    await nav(pg, "contact/new"); await pg.fill("#cform [name=name]", "No Cal"); await pg.fill("#cform [name=nextStep]", "Email"); await pg.fill("#cform [name=nextDue]", "2030-02-04")
+    await pg.uncheck("#cform [name=addCal]"); await click(pg, '#cform button[type=submit]', w); await pg.wait_for_timeout(700)
+    check(len(cal(await pg.evaluate("window.__calls"), "POST")) == 1, "event created with the box unticked")
+    check(not await pg.locator("#nextform [name=onCal]").is_checked(), "box ticked for a step that is not on the calendar")
+    # 5. Demo data: no checkbox, .ics button kept
+    await pg.goto(BASE + "?demo#/contact/c1"); await pg.wait_for_selector("#view h1")
+    check(await pg.locator("[name=onCal]").count() == 0 and await pg.locator('[data-act="cal"]').count() == 1, "demo should keep the .ics button and no checkbox")
+    note("new contact: box ticked by default -> 1 event at 13:15, id saved, no separate calendar button; time change -> PATCH same event to 16:00; untick -> event deleted, step kept; unticked on create -> no event; demo keeps .ics button")
+
 # ------------------------------------------------------------------ runner
 async def main():
     only = set(int(x) for x in sys.argv[1:]) if len(sys.argv) > 1 else None
@@ -979,7 +1035,7 @@ async def main():
                     row[wname] = "PASS"
                 except Exception as e:
                     row[wname] = "FAIL: " + (str(e) if isinstance(e, Fail) else traceback.format_exc(limit=2).strip().splitlines()[-1])[:300]
-                if errs and row[wname] == "PASS" and tid not in (15, 31, 32, 33, 34, 36, 37, 38):  # Google-mock tests load a stand-in GSI script tag that 404s
+                if errs and row[wname] == "PASS" and tid not in (15, 31, 32, 33, 34, 36, 37, 38, 41):  # Google-mock tests load a stand-in GSI script tag that 404s
                     row[wname] = "FAIL: console errors " + "; ".join(errs)[:200]
                 row[wname + "_actual"] = "; ".join(NOTES); row[wname + "_secs"] = round(time.time() - t0, 1)
                 await ctx.close()

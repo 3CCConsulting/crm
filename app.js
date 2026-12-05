@@ -312,6 +312,8 @@
     if (!eventId || source() !== "google" || !googleReady) return;
     G.deleteEvent(eventId).catch(e => toast("Couldn't remove the calendar event: " + e.message));
   }
+  // CRM-012: when connected to Google, saving a next step puts it on the calendar in the same click.
+  const calOn = () => source() === "google" && googleReady;
   const calLabel = () => source() === "google" && googleReady ? "Add to Google Calendar" : "Add to calendar (.ics)";
 
   // ---------- views ----------
@@ -412,7 +414,7 @@
         ${field("optInDate", "Opt-in date", "date")}
         ${C.features && C.features.adFlag ? `<label class="f chk"><input type="checkbox" name="adFlag" ${truthy(c.adFlag) ? "checked" : ""}> ${esc(C.features.adFlagLabel)}</label>` : ""}
       </div>
-      ${isNew ? `<div class="grid" style="margin-top:12px">${field("nextStep", "Next step")}${field("nextDue", "Due", "date")}${field("nextTime", "Time (optional)", "time")}</div>` : ""}
+      ${isNew ? `<div class="grid" style="margin-top:12px">${field("nextStep", "Next step")}${field("nextDue", "Due", "date")}${field("nextTime", "Time (optional)", "time")}${calOn() ? `<label class="f chk"><input type="checkbox" name="addCal" checked> Add to Google Calendar</label>` : ""}</div>` : ""}
       <div class="actions" style="margin-top:16px"><button class="btn primary" type="submit">${isNew ? "Create contact" : "Save details"}</button>
         ${isNew ? `<a class="btn" href="#/contacts">Cancel</a>` : `<button class="btn danger" type="button" data-act="del-contact">Delete contact</button>`}</div>
     </form>`;
@@ -433,9 +435,10 @@
           <div class="grid"><label class="f">What's next<input type="text" name="nextStep" value="${esc(c.nextStep || "")}" placeholder="e.g. Call back about proposal" autocomplete="off"></label>
           <label class="f">Due${c.nextStep && isYmd(c.nextDue) && c.nextDue < t ? ` <span class="pill bad">overdue</span>` : ""}<input type="date" name="nextDue" value="${esc(c.nextDue || "")}" autocomplete="off"></label>
           <label class="f">Time (blank = ${esc(fmtTime(C.calendar.eventTime || "09:00"))})<input type="time" name="nextTime" value="${esc(normTime(c.nextTime))}" autocomplete="off"></label></div>
+          ${calOn() ? `<label class="f chk" style="margin-top:10px"><input type="checkbox" name="onCal" ${c.calEventId || !c.nextStep ? "checked" : ""}> On my Google Calendar</label>` : ""}
           <div class="actions" style="margin-top:12px"><button class="btn primary" type="submit">Save next step</button>
             <button class="btn good" type="button" data-act="next-done" ${c.nextStep ? "" : "disabled"}>✓ Done</button>
-            <button class="btn" type="button" data-act="cal">${calLabel()}</button></div>
+            ${calOn() ? "" : `<button class="btn" type="button" data-act="cal">${calLabel()}</button>`}</div>
           ${c.calEventId ? `<p class="small muted" style="margin:8px 0 0">On your calendar ✓</p>` : ""}
         </form>
         <section class="panel"><h2>Activity</h2>
@@ -587,18 +590,24 @@
       if (f.adFlag) data.adFlag = f.adFlag.checked ? "true" : "false";
       if (data.optIn === "true" && !data.optInDate) data.optInDate = today();
       if ("nextTime" in data) data.nextTime = data.nextStep && data.nextStep.trim() ? normTime(data.nextTime) : "";
-      if (a === "new") { const c = upsert("contacts", { ...data, id: uid(), calEventId: "" }); toast("Contact created"); location.hash = "#/contact/" + c.id; }
+      const addCal = calOn() && f.addCal && f.addCal.checked; delete data.addCal;
+      if (a === "new") {
+        const c = upsert("contacts", { ...data, id: uid(), calEventId: "" }); toast("Contact created"); location.hash = "#/contact/" + c.id;
+        if (addCal && c.nextStep && isYmd(c.nextDue)) { await pushToCalendar(contactById(c.id)); render(); }
+      }
       else { upsert("contacts", { id: a, ...data }); toast("Saved"); render(); }
     } else if (f.id === "nextform") {
       if (data.nextStep && !data.nextDue) { toast("Pick a due date"); return; }
       const before = contactById(a);
       data.nextTime = normTime(data.nextTime);
       const changed = before.nextStep !== data.nextStep || before.nextDue !== data.nextDue || normTime(before.nextTime) !== data.nextTime;
-      const cleared = !data.nextStep.trim() && before.calEventId;
-      upsert("contacts", { id: a, nextStep: data.nextStep.trim(), nextDue: data.nextStep.trim() ? data.nextDue : "", nextTime: data.nextStep.trim() ? data.nextTime : "", ...(cleared ? { calEventId: "" } : {}) });
-      if (cleared) removeCalEvent(before.calEventId);
-      toast("Next step saved"); render();
-      if (changed && before.calEventId && source() === "google" && googleReady && data.nextStep) pushToCalendar(contactById(a));
+      const wantCal = calOn() && f.onCal && f.onCal.checked; delete data.onCal;
+      const hasStep = !!data.nextStep.trim();
+      const dropEvent = before.calEventId && (!hasStep || (calOn() && !wantCal));
+      upsert("contacts", { id: a, nextStep: data.nextStep.trim(), nextDue: hasStep ? data.nextDue : "", nextTime: hasStep ? data.nextTime : "", ...(dropEvent ? { calEventId: "" } : {}) });
+      if (dropEvent) removeCalEvent(before.calEventId);
+      toast(dropEvent && hasStep ? "Next step saved, taken off your calendar" : "Next step saved"); render();
+      if (hasStep && wantCal && (changed || !before.calEventId)) { await pushToCalendar(contactById(a)); render(); }
     } else if (f.id === "actform") {
       if (!data.text.trim()) return;
       logActivity(a, data.type, data.text.trim()); toast("Logged"); render();
