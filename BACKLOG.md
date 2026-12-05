@@ -19,16 +19,6 @@ As Sarah, when I open the CRM in a new tab (e.g. from a calendar event's Open in
 - [x] Disconnect in Settings signs out every tab.
 - Sign-in now shared by every tab of the browser (kept in localStorage instead of per-tab sessionStorage, still the 1-hour Google token); other tabs follow Disconnect, reconnect and expiry. Passes 33/33 at both widths (test 33). Waiting on Sarah's live check: click Open in CRM in a calendar event; the new tab opens connected.
 
-### CRM-001 · Bug · S — Calendar event left behind (D-03)
-As Sarah, when I finish a follow-up or delete a contact, I want its Google Calendar event gone so my calendar only shows real follow-ups.
-- [x] Marking a follow-up ✓ Done (contact page or Follow-ups page) deletes its calendar event and clears the event id.
-- [x] Deleting a contact deletes its calendar event.
-- [x] Clearing the next step and saving deletes its calendar event and clears the event id.
-- [x] An event already deleted by hand (404/410) causes no error.
-- [x] If the delete fails for another reason, the Done/delete still goes through and a message says the event couldn't be removed.
-- [x] Demo mode is unchanged.
-- Passes 32/32 at both widths (test 32). Waiting on Sarah's live check: push a follow-up, mark it Done, confirm the event is gone.
-
 ## Ready
 
 _(none)_
@@ -56,6 +46,7 @@ As CCC, I want a defined way to scope a client CRM build, set it up in the clien
 
 ## Done
 
+- 2026-12-05 · CRM-001 (D-03) · Done, clearing the next step, or deleting a contact removes the Google Calendar event (8b0b9e2, test 32). Sarah's real-Calendar check passed 2026-12-05.
 - 2026-12-04 · D-06 · Sheet rows with blank or repeated ids get a unique id on load (test 31).
 - 2026-12-04 · D-05 · SETUP-GOOGLE.md: no-organization path, troubleshooting.
 - 2026-12-04 · Google live check: sign-in, phone/desktop sync and Calendar passed (closes N1, N2, N5).
