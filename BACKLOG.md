@@ -56,24 +56,28 @@ As Sarah, I want to tick follow-ups on the Follow-ups page (or select all) and m
 
 ## Ready
 
-_(none)_
-
-## Backlog
+### CRM-007 · Service · M — CRM Build service
+As CCC, I want a defined way to scope a client CRM build, set it up in the client's own account, and hand it off.
+- Moved from PB-05 D280 on 2026-12-05. Approved to Ready 2026-12-09.
+- First deliverable (approved 2026-12-09): a blank one-page CRM Build Plan, a fillable PDF the client signs before setup, attached to the signed pilot terms as a schedule. The CRM PO builds the blank template; Sales & Client Delivery fills it in per client.
+- Pilot version only. Google Workspace only until CRM-003 is done. Standard fields only until "add a field" is confirmed doable for one client without changing Sarah's CRM.
+- Must match MKT-08 pilot terms: $375 refundable until setup starts, $375 at handoff; "anything not listed in this plan"; contacts loaded by the client, or the up-to-50 add-on.
 
 ### CRM-003 · Feature · L — Microsoft 365 version
 As a business on Microsoft 365, I want the CRM to keep data in Excel in OneDrive and follow-ups in Outlook Calendar.
-- Plan drafted 2026-12-04 (SETUP-MS365.md, `ms365.js` adapter, its own mocked tests, own live check). Open question: Sarah's MS365 plan type (business vs personal). Excel's API only works on OneDrive for Business.
+- Approved 2026-12-08. Plan drafted 2026-12-04 (SETUP-MS365.md, `ms365.js` adapter, its own mocked tests, own live check).
+- **Blocked: needs a Microsoft 365 Business Basic tenant.** Sarah's personal Microsoft 365 plan has no SharePoint Online or Power Apps, and the developer plan can't be signed up for with a personal account. Business Basic is the cheapest plan with SharePoint plus the seeded Power Apps and Power Automate. Don't start until the tenant exists.
+- Build on SharePoint Lists and standard connectors only. Power Automate on Business is cloud flows only.
+- Before any client build: verify license behavior on a real tenant (one Business Basic user reported a license prompt on a SharePoint-only canvas app), and live-check the "syncs between phone and computer" and calendar claims on Microsoft 365. Both were only checked on Google (2026-12-04).
 - Acceptance: same functions as Google mode; same tests pattern; live check passes on desktop and phone.
+
+
 
 ### CRM-004 · Feature · M — CSV import
 As a template buyer switching CRMs, I want to import my contacts from a CSV so I don't retype them.
 
 ### CRM-006 · Risk · M — Open risks (QA workbook, Not Covered tab)
 Two devices editing at once (N3), session expiry (N4), real-phone card drag (N6), other browsers (N7), accessibility (N8), large data (N9), offline (N10), time zones/DST (N13), security review (N14).
-
-### CRM-007 · Service · M — CRM Build service
-As CCC, I want a defined way to scope a client CRM build, set it up in the client's own account, and hand it off.
-- Moved from PB-05 D280 on 2026-12-05.
 
 ## Done
 
