@@ -1106,8 +1106,8 @@ async def t45(pg, w, errs):
         picker: { ViewId: {SPREADSHEETS: 'spreadsheets'}, DocsViewMode: {LIST: 'list'}, Action: {PICKED: 'picked', CANCEL: 'cancel'}, Response: {ACTION: 'action', DOCUMENTS: 'docs'}, Document: {ID: 'id'},
           DocsView: class { constructor(id) { this.id = id; } setOwnedByMe(v) { this.owned = v; return this; } setMode() { return this; } },
           PickerBuilder: class { setTitle() { return this; } setAppId(v) { this.app = v; return this; } setOAuthToken(v) { this.tok = v; return this; } addView(v) { this.view = v; return this; } setCallback(f) { this.cb = f; return this; }
-            build() { const b = this; return { dispose() {}, setVisible() { window.__picker = {app: b.app, tok: b.tok, view: b.view.id, owned: b.view.owned}; b.cb({action: 'loaded'});
-              setTimeout(() => { const p = flag('pick'); b.cb(p ? {action: 'picked', docs: [{id: p}]} : {action: 'cancel'}); }, 20); } }; } } } };
+            build() { const b = this; return { dispose() { window.__disposed = (window.__disposed || 0) + 1; }, setVisible(on) { if (!on) return; window.__picker = {app: b.app, tok: b.tok, view: b.view.id, owned: b.view.owned}; b.cb({action: 'loaded'});
+              if (flag('stuck')) return; setTimeout(() => { const p = flag('pick'); b.cb(p ? {action: 'picked', docs: [{id: p}]} : {action: 'cancel'}); }, 20); } }; } } } };
       window.gapi = { load: (n, o) => setTimeout(o.callback, 5) };
       const realFetch = window.fetch;
       window.fetch = async (url, opts = {}) => {
@@ -1141,6 +1141,20 @@ async def t45(pg, w, errs):
     # 1. Closing the picker, or picking a file that isn't a CRM Sheet, changes nothing
     await click(pg, SH, w); await pg.wait_for_timeout(300)
     check(await pg.evaluate("window.__picker") == {"app": "12345", "tok": "tok", "view": "spreadsheets", "owned": False}, "picker set up wrong")
+    check(await pg.locator("#pickerBar").count() == 0, "picker bar left behind")
+    # Google's page inside the picker is an error with no way out (blocked cookies): Close and Escape both get out
+    await setf("stuck", "1")
+    for how in ("close", "escape"):
+        await click(pg, SH, w); await pg.wait_for_timeout(200)
+        check(await pg.locator("#pickerBar button").is_visible(), "no Close button while the picker is stuck")
+        check(await pg.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "picker bar overflows")
+        n0 = await pg.evaluate("window.__disposed || 0")
+        if how == "close": await click(pg, "#pickerBar button", w)
+        else: await pg.keyboard.press("Escape")
+        await pg.wait_for_timeout(200)
+        check(await pg.locator("#pickerBar").count() == 0 and await pg.evaluate("window.__disposed") == n0 + 1, f"{how} did not close the picker")
+        check(await pg.locator("#sync").inner_text() == "Not connected", "status stuck after closing")
+    await setf("stuck", "")
     await setf("pick", "OTHER"); await click(pg, SH, w); await pg.wait_for_timeout(300)
     check("isn't a CRM Sheet" in await pg.locator("#toasts").inner_text(), "no message for a non-CRM file")
     cs = await calls(pg); check(not made(cs) and not writes(cs), "something was created or written")
@@ -1182,7 +1196,7 @@ async def t45(pg, w, errs):
     check(await names(pg) == ["Shared Person"], "could not go back to the shared Sheet")
     await click(pg, '[data-act="g-own"]', w); await click(pg, '#modal [data-m="ok"]', w); await pg.wait_for_timeout(700)
     check(len(made(await calls(pg))) == 1 and "Shared Person" not in await names(pg), "own Sheet not used")
-    note("cancel and wrong file change nothing; shared contacts load, edits save to the shared Sheet, kept after reload; view only explained; access removed = contacts cleared, message, no blank Sheet; tabs follow a switch")
+    note("cancel and wrong file change nothing; a stuck picker closes with Close or Escape; shared contacts load, edits save to the shared Sheet, kept after reload; view only explained; access removed = contacts cleared, message, no blank Sheet; tabs follow a switch")
 
 # ------------------------------------------------------------------ runner
 async def main():

@@ -58,6 +58,12 @@ Each person uses their own Google account. They never need your password.
 3. **Let them sign in** (External only). Google Cloud → **Google Auth Platform → Audience → Test users → Add users**, add their email and save.
 4. **They connect.** On their device they open the CRM, go to **Settings**, choose **My Google Workspace** and click **Use a Sheet someone shared with me** (not Connect Google). They sign in, pick **CCC CRM Data** and click **Select**. They do this once on each device.
 
+**If Google's picker shows a cookie or sign-in message:** the browser is blocking Google's cookies inside the CRM page. Click **Close** at the bottom, then:
+1. Use a normal window, not a private one.
+2. In the same browser, open `drive.google.com` and sign in with that person's account.
+3. In Edge: **Settings → Privacy, search, and services → Cookies**, turn **Block third-party cookies** off. Other browsers have a similar setting.
+4. Reload the CRM and try again. Once the sheet is picked, the setting can go back on.
+
 What to know:
 - **One person saves at a time.** Two people changing things at the same moment can overwrite each other.
 - **Follow-up events go on the calendar of whoever saves them.** They don't move to the next person's calendar. The next step itself stays on the contact for everyone.

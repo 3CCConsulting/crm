@@ -107,6 +107,17 @@ window.GoogleAdapter = (function () {
     await new Promise((res, rej) => gapi.load("picker", { callback: res, onerror: () => rej(new Error("Could not load Google's file picker")) }));
     return new Promise(resolve => {
       const P = google.picker;
+      // Google's own error pages (blocked cookies, signed out) have no way out of the picker, so the app adds one.
+      const bar = document.createElement("div"); bar.id = "pickerBar"; bar.className = "picker-bar";
+      bar.innerHTML = `<span>Cookie or sign-in message? Your browser is blocking Google's file picker. See the setup guide, "Give another person access".</span><button type="button" class="btn small">Close</button>`;
+      const onKey = e => { if (e.key === "Escape") finish(null); };
+      const finish = v => {
+        document.removeEventListener("keydown", onKey); bar.remove();
+        try { picker.setVisible(false); picker.dispose(); } catch (e) {}
+        resolve(v);
+      };
+      bar.querySelector("button").onclick = () => finish(null);
+      document.addEventListener("keydown", onKey);
       const view = new P.DocsView(P.ViewId.SPREADSHEETS).setOwnedByMe(false).setMode(P.DocsViewMode.LIST);
       const picker = new P.PickerBuilder()
         .setTitle("Pick the CRM Sheet someone shared with you")
@@ -115,10 +126,10 @@ window.GoogleAdapter = (function () {
         .setCallback(d => {
           const act = d[P.Response.ACTION];
           if (act !== P.Action.PICKED && act !== P.Action.CANCEL) return;
-          picker.dispose();
-          resolve(act === P.Action.PICKED ? d[P.Response.DOCUMENTS][0][P.Document.ID] : null);
+          finish(act === P.Action.PICKED ? d[P.Response.DOCUMENTS][0][P.Document.ID] : null);
         }).build();
       picker.setVisible(true);
+      document.body.appendChild(bar); bar.querySelector("button").focus();
     });
   }
 

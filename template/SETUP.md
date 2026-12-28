@@ -128,6 +128,12 @@ Each person uses their own Google account. They never need your password.
 3. **Let them sign in** (External only). Google Cloud → **Google Auth Platform → Audience → Test users → Add users**, add their email and save.
 4. **They connect.** On their device they open the CRM, go to **Settings**, choose **My Google Workspace** and click **Use a Sheet someone shared with me** (not Connect Google). They sign in, pick **CRM Data** and click **Select**. They do this once on each device.
 
+**If Google's picker shows a cookie or sign-in message:** the browser is blocking Google's cookies inside the CRM page. Click **Close** at the bottom, then:
+1. Use a normal window, not a private one.
+2. In the same browser, open `drive.google.com` and sign in with that person's account.
+3. In Edge: **Settings → Privacy, search, and services → Cookies**, turn **Block third-party cookies** off. Other browsers have a similar setting.
+4. Reload the CRM and try again. Once the sheet is picked, the setting can go back on.
+
 What to know:
 - **One person saves at a time.** Two people changing things at the same moment can overwrite each other.
 - **Follow-up events go on the calendar of whoever saves them.** They don't move to the next person's calendar. The next step itself stays on the contact for everyone.
@@ -161,6 +167,6 @@ The CRM stops loading and saving for them. A CRM page they already have open can
 | "Add your Google OAuth Client ID in Settings first" | `config.js` has no Client ID yet, or the site hasn't updated. | Part 3, then wait a minute and reload. |
 | Signed in with the wrong account | The browser picked your default Google account. | Disconnect in Settings, then connect again and pick the right account. |
 | A second person sees an empty CRM | They clicked **Connect Google**, which opened a new sheet of their own. | Settings → **Use a Sheet someone shared with me**, then pick your sheet. |
-| The file picker is blank or shows an error | The Google Picker API is off, or the browser blocks third-party cookies (private windows often do). | Part 2b: enable it, wait a few minutes. Use a normal window. |
+| The file picker is blank or shows an error | The Google Picker API is off, or the browser blocks third-party cookies (private windows often do). | Part 2b: enable it, wait a few minutes. For cookies, see *Give another person access*. |
 | Old behavior after an update | Your browser is using cached files. | Press **Ctrl + Shift + R** (on a phone, close and reopen the tab). |
 | Blank page after editing `config.js` | A typo in the file, usually a missing comma or quote. | Undo the last change from the file's History on GitHub. |
