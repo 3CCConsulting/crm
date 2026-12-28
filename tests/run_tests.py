@@ -1,4 +1,4 @@
-"""CRM QA suite: 42 test cases, each run at desktop (1280x800) and phone (390x844, touch)."""
+"""CRM QA suite: 43 test cases, each run at desktop (1280x800) and phone (390x844, touch)."""
 import asyncio, json, re, sys, time, traceback
 from datetime import date, timedelta
 from playwright.async_api import async_playwright
@@ -1040,6 +1040,43 @@ async def t42(pg, w, errs):
     check(await pg.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "sideways overflow")
     check(not errs, f"console errors: {errs}")
     note(f"build clean; 8 files + zip; loads from its own folder; name CRM, no logo, {await pg.locator('.card').count()} demo cards; 0 failed requests; no fonts/assets")
+
+@test(43, "Customers by lead source: counts, won money, Not set row and total")
+async def t43(pg, w, errs):
+    await go(pg, "forecast")
+    async def rows():
+        out = []
+        for tr in await pg.locator("#bysource tbody tr").all():
+            out.append([x.strip() for x in await tr.locator("td").all_inner_texts()])
+        return out
+    def expected(s):
+        val = lambda d: float(d["amount"] or 0) * (float(d["months"] or 12) if d["valueType"] == "retainer" else 1)
+        won = [d for d in s["deals"] if d["stage"] == "won"]; ids = {d["contactId"] for d in won}
+        src = {c["id"]: c["source"].strip() or "Not set" for c in s["contacts"]}; e = {}
+        for c in s["contacts"]:
+            r = e.setdefault(src[c["id"]], [0, 0, 0]); r[0] += 1; r[1] += c["id"] in ids
+        for d in won: e[src[d["contactId"]]][2] += val(d)
+        return {k: [str(a), str(b), f"${round(v):,}"] for k, (a, b, v) in e.items()}, [str(len(s["contacts"])), str(len(ids)), f"${round(sum(map(val, won))):,}"]
+    async def verify(label):
+        exp, tot = expected(await state(pg)); got = await rows()
+        check({r[0]: r[1:] for r in got[:-1]} == exp and len(got) - 1 == len(exp), f"{label}: {got} vs {exp}")
+        check(got[-1] == ["Total"] + tot, f"{label} total {got[-1]} vs {tot}")
+        return got
+    await verify("sample data")
+    # Two won deals on one contact count as one customer (Tri-State has two)
+    s = await state(pg)
+    check(sum(1 for d in s["deals"] if d["contactId"] == "c4" and d["stage"] == "won") == 2, "sample c4 should have 2 won deals")
+    check(next(r for r in await rows() if r[0] == "Event / networking")[2] == "1", "two won deals counted as two customers")
+    # A contact with no source goes to Not set, listed last; a source not in the list shows as text, not HTML
+    await nav(pg, "contact/new"); await pg.fill("#cform [name=name]", "No Source"); await click(pg, '#cform button[type=submit]', w); await pg.wait_for_timeout(300)
+    await pg.evaluate("CRM.state.contacts.find(c => c.id === 'c6').source = '<b>Trade show</b>'")
+    # Winning a deal turns its contact into a customer
+    await pg.evaluate("CRM.moveDeal('d5', 'won')"); await pg.wait_for_timeout(200)
+    await nav(pg, "forecast"); got = await verify("after changes")
+    check(got[-2][0] == "Not set" and got[-2][1] == "1", f"Not set row {got[-2]}")
+    check(next(r for r in got if r[0] == "<b>Trade show</b>")[2] == "1", "won deal did not make a customer")
+    check(await pg.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "sideways overflow")
+    note(f"matches an independent count; {got[-1][1]} contacts, {got[-1][2]} customers, {got[-1][3]} won; 2 won deals = 1 customer; Not set last; odd source text escaped")
 
 # ------------------------------------------------------------------ runner
 async def main():

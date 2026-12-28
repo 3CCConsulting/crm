@@ -200,6 +200,19 @@
     };
   }
 
+  // One row per lead source. A customer is a contact with at least one won deal.
+  function bySource() {
+    const rows = new Map();
+    const row = name => { if (!rows.has(name)) rows.set(name, { source: name, contacts: 0, customers: 0, won: 0 }); return rows.get(name); };
+    const nameOf = c => String((c && c.source) || "").trim(); // "" = not set
+    const wonIds = new Set();
+    S.deals.filter(d => stageById(d.stage).closed === "won").forEach(d => {
+      wonIds.add(d.contactId); row(nameOf(contactById(d.contactId))).won += dealValue(d);
+    });
+    S.contacts.forEach(c => { const r = row(nameOf(c)); r.contacts++; if (wonIds.has(c.id)) r.customers++; });
+    return [...rows.values()].sort((a, b) => (!a.source - !b.source) || b.won - a.won || b.customers - a.customers || b.contacts - a.contacts || a.source.localeCompare(b.source));
+  }
+
   function followups() {
     const t = today(); const [, weekEnd] = weekRange();
     const withDue = S.contacts.filter(c => c.nextStep && isYmd(c.nextDue)).sort((a, b) => (a.nextDue + (normTime(a.nextTime) || "99")).localeCompare(b.nextDue + (normTime(b.nextTime) || "99")));
@@ -511,6 +524,7 @@
     const f = forecast();
     const max = Math.max(1, ...f.months.map(m => m.weighted));
     const kpi = (lbl, num, note, id) => `<div class="kpi" id="${id}"><div class="lbl">${lbl}</div><div class="num">${num}</div><div class="note">${note}</div></div>`;
+    const src = bySource(); const srcSum = k => src.reduce((n, r) => n + r[k], 0);
     const lr = Object.entries(f.lostReasons).sort((a, b) => b[1] - a[1]);
     return `<div class="page-head"><div><h1>Revenue forecast</h1><div class="sub">Weighted = deal value × win chance. Retainers count monthly amount × months.</div></div>
       <div class="actions"><button class="btn" data-act="export-deals">Export deals CSV</button></div></div>
@@ -528,6 +542,10 @@
         <section class="panel"><h2>By stage</h2><table class="t" id="bystage"><thead><tr><th>Stage</th><th class="n">Deals</th><th class="n">Value</th><th class="n">Weighted</th></tr></thead><tbody>
           ${f.byStage.map(r => `<tr><td>${esc(r.stage.name)} <span class="muted small">${r.stage.prob}%</span></td><td class="n">${r.count}</td><td class="n">${money(r.total)}</td><td class="n">${money(r.weighted)}</td></tr>`).join("")}
           <tr><td><b>Total</b></td><td class="n"><b>${f.openCount}</b></td><td class="n"><b>${money(f.pipeline)}</b></td><td class="n"><b>${money(f.weighted)}</b></td></tr></tbody></table></section>
+        <section class="panel"><h2>Customers by lead source</h2><table class="t" id="bysource"><thead><tr><th>Lead source</th><th class="n">Contacts</th><th class="n">Customers</th><th class="n">Won</th></tr></thead><tbody>
+          ${src.map(r => `<tr><td>${r.source ? esc(r.source) : `<span class="muted">Not set</span>`}</td><td class="n">${r.contacts}</td><td class="n">${r.customers}</td><td class="n">${money(r.won)}</td></tr>`).join("")}
+          <tr><td><b>Total</b></td><td class="n"><b>${srcSum("contacts")}</b></td><td class="n"><b>${srcSum("customers")}</b></td><td class="n"><b>${money(srcSum("won"))}</b></td></tr></tbody></table>
+          <p class="small muted" style="margin:12px 0 0">A customer is a contact with at least one won deal.</p></section>
       </div><div>
         <section class="panel" id="stale"><h2>Past expected close <span class="muted small">(${f.stale.length})</span></h2>
           ${f.stale.map(d => `<a class="deal-mini" href="#/deal/${esc(d.id)}"><span><b>${esc(d.title)}</b><br><span class="small muted">was due ${fmtDate(d.expectedClose)}</span></span><b>${money(dealValue(d))}</b></a>`).join("") || `<p class="muted">None. Nice.</p>`}</section>
@@ -822,6 +840,6 @@
   }
 
   // test/automation hook (read-only helpers)
-  window.CRM = { get state() { return S; }, forecast, followups, dealValue, dealProb, stages, weekRange, today, csvCell, icsText, moveDeal, render };
+  window.CRM = { get state() { return S; }, forecast, bySource, followups, dealValue, dealProb, stages, weekRange, today, csvCell, icsText, moveDeal, render };
   boot();
 })();

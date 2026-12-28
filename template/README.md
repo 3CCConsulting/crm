@@ -6,6 +6,7 @@ A simple pipeline CRM that runs in your browser and keeps your data in your own 
 - A page for every contact, with notes and a next step
 - Follow-ups on your Google Calendar
 - A forecast weighted by each deal's odds
+- Customers and won money by lead source
 - Lead source and industry on every contact
 - Syncs between phone and computer through your Google Sheet
 - CSV export
