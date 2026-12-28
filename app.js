@@ -38,7 +38,7 @@
   };
   const fmtWhen = iso => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) + " · " + d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }); };
   const money = n => new Intl.NumberFormat(undefined, { style: "currency", currency: C.currency || "USD", maximumFractionDigits: 0 }).format(Math.round(n || 0));
-  const options = (list, sel, blank) => (blank ? `<option value="">${esc(blank)}</option>` : "") + list.map(v => `<option${v === sel ? " selected" : ""}>${esc(v)}</option>`).join("");
+  const options = (list, sel, blank) => (blank ? `<option value="">${esc(blank)}</option>` : "") + (sel && !list.includes(sel) ? [sel, ...list] : list).map(v => `<option${v === sel ? " selected" : ""}>${esc(v)}</option>`).join(""); // a value not on the list stays, so saving doesn't erase it
   const truthy = v => v === true || v === "true" || v === "TRUE";
 
   // ---------- schema & state ----------

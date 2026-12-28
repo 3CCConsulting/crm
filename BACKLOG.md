@@ -14,9 +14,17 @@ As CCC, I want a defined way to scope a client CRM build, set it up in the clien
 - First deliverable (approved 2026-12-09): a blank one-page CRM Build Plan, a fillable PDF the client signs before setup, attached to the signed pilot terms as a schedule. The CRM PO builds the blank template; Sales & Client Delivery fills it in per client.
 - Pilot version only. Google Workspace only until CRM-003 is done. Standard fields only until "add a field" is confirmed doable for one client without changing Sarah's CRM.
 - Must match MKT-08 pilot terms: $375 refundable until setup starts, $375 at handoff; "anything not listed in this plan"; contacts loaded by the client, or the up-to-50 add-on.
-- 2026-12-28: Sarah gave the go. Blank plan drafted (`0 - CCC\CRM\Build Plan`): one page, 19 fields, fill test passed. Waiting on Sarah's approval of the draft.
+- 2026-12-28: Sarah gave the go. Blank plan drafted (`0 - CCC\CRM\Build Plan`): one page, fillable, fill test passed. Waiting on Sarah's approval of the draft.
+- 2026-12-28 rulings: access for the owner plus one; the app sits in the client's own free GitHub account; up to 50 contacts loaded together at the walkthrough and included in the $750 (replaces the $200 add-on on pilots).
+- Paste test 2026-12-28 (simulated Sheet): 50 made-up contacts pasted with the CRM closed load clean. Pasted while the CRM is open, the next save in the CRM wipes them (N3). Close the CRM in every tab and device before pasting. One paste in a real Google Sheet still owed before the first pilot.
 
 ## Testing
+
+### CRM-018 · Bug · S — Dropdown values not on the lists get erased
+As Sarah, I want a lead source, contact type or industry that isn't on the CRM's lists to stay put when I save a contact.
+- Cause: the dropdown couldn't show a value that wasn't on its list, so it showed blank, and saving anything on the contact wrote the blank back (D-08).
+- [x] The contact's own value now shows in the dropdown and is kept until someone changes it.
+- Push approved by Sarah 2026-12-28. Passes 44/44 (test 44). Values already erased before the fix don't come back on their own. Waiting on Sarah's check.
 
 ### CRM-005 · Feature · M — Package the Google template
 As CCC, I want the Google template packaged so a business owner (or I, on a CRM Build) can set up their own copy without me rebuilding anything.

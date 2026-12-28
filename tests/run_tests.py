@@ -1,4 +1,4 @@
-"""CRM QA suite: 43 test cases, each run at desktop (1280x800) and phone (390x844, touch)."""
+"""CRM QA suite: 44 test cases, each run at desktop (1280x800) and phone (390x844, touch)."""
 import asyncio, json, re, sys, time, traceback
 from datetime import date, timedelta
 from playwright.async_api import async_playwright
@@ -1080,6 +1080,22 @@ async def t43(pg, w, errs):
     check(next(r for r in got if r[0] == "<b>Trade show</b>")[2] == "1", "won deal did not make a customer")
     check(await pg.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "sideways overflow")
     note(f"matches an independent count; {got[-1][1]} contacts, {got[-1][2]} customers, {got[-1][3]} won; 2 won deals = 1 customer; Not set last; odd source text escaped")
+
+@test(44, "Dropdown values not on the CRM's lists survive saving a contact")
+async def t44(pg, w, errs):
+    await go(pg, "contacts")
+    odd = {"source": "Trade show <2026>", "type": "customer", "industry": "Plumbing", "preferred": "Carrier pigeon"}
+    await pg.evaluate("o => Object.assign(CRM.state.contacts.find(c => c.id === 'c1'), o)", odd)
+    await nav(pg, "contact/c1")
+    for k, v in odd.items(): check(await pg.locator(f"#cform [name={k}]").input_value() == v, f"{k} not shown")
+    await pg.fill("#cform [name=title]", "Boss"); await click(pg, '#cform button[type=submit]', w); await pg.wait_for_timeout(200)
+    c = next(x for x in (await state(pg))["contacts"] if x["id"] == "c1")
+    check(c["title"] == "Boss" and all(c[k] == v for k, v in odd.items()), f"values lost: { {k: c[k] for k in odd} }")
+    await nav(pg, "contacts"); await nav(pg, "contact/c1")
+    await pg.select_option("#cform [name=source]", "Referral"); await pg.select_option("#cform [name=industry]", ""); await click(pg, '#cform button[type=submit]', w); await pg.wait_for_timeout(200)
+    c = next(x for x in (await state(pg))["contacts"] if x["id"] == "c1")
+    check(c["source"] == "Referral" and c["industry"] == "" and c["type"] == "customer", "could not change or clear a value")
+    note("4 off-list values shown and kept after saving another box; source changed to Referral and industry cleared when picked")
 
 # ------------------------------------------------------------------ runner
 async def main():
