@@ -8,7 +8,7 @@ window.GoogleAdapter = (function () {
   const DRIVE = "https://www.googleapis.com/drive/v3/files";
   const CAL = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
 
-  let cfg = null, tokenClient = null, token = null, tokenExp = 0, sheetId = null, schema = null;
+  let cfg = null, tokenClient = null, token = null, tokenExp = 0, sheetId = null, shared = false, ownOnly = false, schema = null;
   let onStatus = () => {};
   const queue = {}; let chain = Promise.resolve();
 
@@ -16,9 +16,22 @@ window.GoogleAdapter = (function () {
   function loadScript(src) {
     return new Promise((res, rej) => {
       if (document.querySelector(`script[src="${src}"]`)) return res();
-      const s = document.createElement("script"); s.src = src; s.async = true; s.onload = res; s.onerror = () => rej(new Error("Could not load Google sign-in"));
+      const s = document.createElement("script"); s.src = src; s.async = true; s.onload = res; s.onerror = () => { s.remove(); rej(new Error("Could not load Google. Check your connection and try again.")); };
       document.head.appendChild(s);
     });
+  }
+
+  // CRM-019: "sheetShared" marks a Sheet someone else shared, picked by hand. The app never makes a new
+  // Sheet in its place, so a person whose access was taken away is told so instead of getting a blank CRM.
+  function readSheetChoice() {
+    sheetId = localStorage.getItem(keyName("sheetId")) || null;
+    shared = !!sheetId && localStorage.getItem(keyName("sheetShared")) === "1";
+  }
+  function chooseSheet(id, isShared) {
+    sheetId = id; shared = !!id && isShared; ownOnly = !id;   // after "Use my own Sheet", don't find the shared one again
+    // The flag goes first: other tabs react to sheetId and read both.
+    if (shared) localStorage.setItem(keyName("sheetShared"), "1"); else localStorage.removeItem(keyName("sheetShared"));
+    if (id) localStorage.setItem(keyName("sheetId"), id); else localStorage.removeItem(keyName("sheetId"));
   }
 
   function restoreToken() {
@@ -31,10 +44,12 @@ window.GoogleAdapter = (function () {
 
   async function init(config, sch, statusFn) {
     cfg = config; schema = sch; onStatus = statusFn || onStatus;
-    sheetId = localStorage.getItem(keyName("sheetId")) || null;
+    readSheetChoice();
     restoreToken();
     // CRM-002: the sign-in is shared by every tab of this browser. Follow sign-in/out done in another tab.
     window.addEventListener("storage", e => {
+      // CRM-019: another tab switched to a different Sheet. Follow it before anything else is saved.
+      if (e.key === keyName("sheetId") && (e.newValue || null) !== sheetId) { readSheetChoice(); onStatus("sheet"); return; }
       if (e.key !== keyName("gtoken")) return;
       if (!e.newValue) { token = null; tokenExp = 0; onStatus("signedout"); }   // Disconnect in another tab
       else if (restoreToken()) onStatus("token");                                   // signed in / reconnected elsewhere
@@ -79,20 +94,64 @@ window.GoogleAdapter = (function () {
   const TABS = ["contacts", "deals", "activities", "settings"];
   const tabTitle = t => t.charAt(0).toUpperCase() + t.slice(1);
 
+  const gone = e => e.status === 403 || e.status === 404;
+  function noAccess() {
+    const err = new Error("You don't have access to that shared Sheet. Ask its owner to share it with you.");
+    err.noAccess = true; onStatus("noaccess"); return err;
+  }
+
+  // CRM-019: Google's file picker. Picking a file is what lets this app open a Sheet someone else made;
+  // sharing it in Google Drive isn't enough by itself. Resolves to the file id, or null if closed.
+  async function pickSheet(clientId) {
+    await loadScript("https://apis.google.com/js/api.js");
+    await new Promise((res, rej) => gapi.load("picker", { callback: res, onerror: () => rej(new Error("Could not load Google's file picker")) }));
+    return new Promise(resolve => {
+      const P = google.picker;
+      const view = new P.DocsView(P.ViewId.SPREADSHEETS).setOwnedByMe(false).setMode(P.DocsViewMode.LIST);
+      const picker = new P.PickerBuilder()
+        .setTitle("Pick the CRM Sheet someone shared with you")
+        .setAppId(clientId.split("-")[0])   // the Cloud project number is the first part of the Client ID
+        .setOAuthToken(token).addView(view)
+        .setCallback(d => {
+          const act = d[P.Response.ACTION];
+          if (act !== P.Action.PICKED && act !== P.Action.CANCEL) return;
+          picker.dispose();
+          resolve(act === P.Action.PICKED ? d[P.Response.DOCUMENTS][0][P.Document.ID] : null);
+        }).build();
+      picker.setVisible(true);
+    });
+  }
+
+  // Switch to a picked Sheet, after checking it really is a CRM Sheet. Nothing is written to it.
+  async function useSharedSheet(id) {
+    let meta;
+    try { meta = await api(`${SHEETS}/${id}?fields=sheets.properties.title`); }
+    catch (e) { throw gone(e) ? new Error("The CRM couldn't open that Sheet. Check that it's shared with this Google account.") : e; }
+    const have = (meta.sheets || []).map(s => s.properties.title);
+    if (!TABS.every(t => have.includes(tabTitle(t)))) throw new Error("That isn't a CRM Sheet. Pick the one the CRM made.");
+    chooseSheet(id, true);
+  }
+
   async function findOrCreateSheet() {
     if (sheetId) {
       try { await api(`${SHEETS}/${sheetId}?fields=spreadsheetId`); return { id: sheetId, created: false }; }
-      catch (e) { if (e.status !== 404 && e.status !== 403) throw e; sheetId = null; }
+      catch (e) {
+        if (e.status !== 404 && e.status !== 403) throw e;
+        if (shared) throw noAccess();
+        sheetId = null;
+      }
     }
     const q = encodeURIComponent(`name='${cfg.google.sheetName.replace(/'/g, "\\'")}' and mimeType='application/vnd.google-apps.spreadsheet' and trashed=false`);
-    const found = await api(`${DRIVE}?q=${q}&fields=files(id,name)&spaces=drive`);
-    if (found.files && found.files.length) { sheetId = found.files[0].id; localStorage.setItem(keyName("sheetId"), sheetId); return { id: sheetId, created: false }; }
+    const found = await api(`${DRIVE}?q=${q}&fields=files(id,name,ownedByMe)&spaces=drive`);
+    // A Sheet you own comes first. A shared one only turns up here if this person already picked it (on another device, say).
+    const files = found.files || [], mine = files.find(f => f.ownedByMe !== false), pick = mine || (ownOnly ? null : files[0]);
+    if (pick) { chooseSheet(pick.id, !mine); return { id: sheetId, created: false }; }
     const body = {
       properties: { title: cfg.google.sheetName },
       sheets: TABS.map(t => ({ properties: { title: tabTitle(t), gridProperties: { frozenRowCount: 1 } } }))
     };
     const made = await api(SHEETS, { method: "POST", body: JSON.stringify(body) });
-    sheetId = made.spreadsheetId; localStorage.setItem(keyName("sheetId"), sheetId);
+    chooseSheet(made.spreadsheetId, false);
     await api(`${SHEETS}/${sheetId}/values:batchUpdate`, { method: "POST", body: JSON.stringify({
       valueInputOption: "RAW",
       data: TABS.map(t => ({ range: `${tabTitle(t)}!A1`, values: [schema[t]] }))
@@ -109,9 +168,10 @@ window.GoogleAdapter = (function () {
   }
 
   async function load() {
-    const info = await findOrCreateSheet();
+    const info = await findOrCreateSheet(), id = info.id;
     const ranges = TABS.map(t => "ranges=" + encodeURIComponent(`${tabTitle(t)}!A1:ZZ`)).join("&");
-    const got = await api(`${SHEETS}/${sheetId}/values:batchGet?${ranges}&valueRenderOption=UNFORMATTED_VALUE`);
+    const got = await api(`${SHEETS}/${id}/values:batchGet?${ranges}&valueRenderOption=UNFORMATTED_VALUE`);
+    if (id !== sheetId) throw new Error("The Sheet was switched. Loading the new one.");
     const out = { created: info.created };
     TABS.forEach((t, i) => { out[t] = rowsToObjects(got.valueRanges[i] && got.valueRanges[i].values, schema[t]); });
     const settings = {}; out.settings.forEach(r => { if (r.key) settings[r.key] = r.value; }); out.settings = settings;
@@ -122,21 +182,31 @@ window.GoogleAdapter = (function () {
   const latest = {}; let inflight = 0;
   const busy = () => inflight > 0 || Object.keys(queue).length > 0;
   function save(table, rows) {
+    const id = sheetId;   // rows always go to the Sheet they came from, even if the Sheet is switched meanwhile
     latest[table] = rows; clearTimeout(queue[table]); onStatus("saving");
     queue[table] = setTimeout(() => {
       delete queue[table]; const data = latest[table]; inflight++;
-      chain = chain.then(() => writeTable(table, data))
+      chain = chain.then(() => writeTable(id, table, data))
         .then(() => { inflight--; if (!busy()) onStatus("saved"); })
-        .catch(e => { inflight--; onStatus("error", e.message); });
+        .catch(async e => {
+          inflight--;
+          if (shared && id === sheetId && gone(e)) {
+            // Can this person still open the Sheet? If not, access was taken away. If so, it's view only.
+            try { await api(`${SHEETS}/${id}?fields=spreadsheetId`); }
+            catch (e2) { if (gone(e2)) { noAccess(); return; } }
+            return onStatus("error", "you can view this Sheet but not change it. Ask its owner to make you an Editor.");
+          }
+          onStatus("error", e.message);
+        });
     }, 500);
   }
 
-  async function writeTable(table, rows) {
+  async function writeTable(id, table, rows) {
     const cols = schema[table];
     const values = [cols, ...rows.map(r => cols.map(c => r[c] == null ? "" : String(r[c])))];
     const range = `${tabTitle(table)}!A1:ZZ`;
-    await api(`${SHEETS}/${sheetId}/values/${encodeURIComponent(range)}:clear`, { method: "POST", body: "{}" });
-    await api(`${SHEETS}/${sheetId}/values/${encodeURIComponent(tabTitle(table) + "!A1")}?valueInputOption=RAW`, { method: "PUT", body: JSON.stringify({ values }) });
+    await api(`${SHEETS}/${id}/values/${encodeURIComponent(range)}:clear`, { method: "POST", body: "{}" });
+    await api(`${SHEETS}/${id}/values/${encodeURIComponent(tabTitle(table) + "!A1")}?valueInputOption=RAW`, { method: "PUT", body: JSON.stringify({ values }) });
   }
 
   // Create or update the follow-up event for a contact. Returns the event id.
@@ -163,6 +233,7 @@ window.GoogleAdapter = (function () {
 
   return {
     init, signIn, signOut, load, save, pushEvent, deleteEvent, hasToken,
+    pickSheet, useSharedSheet, forgetSheet: () => chooseSheet(null, false), isShared: () => shared,
     sheetUrl: () => sheetId ? `https://docs.google.com/spreadsheets/d/${sheetId}/edit` : "",
     isBusy: busy
   };

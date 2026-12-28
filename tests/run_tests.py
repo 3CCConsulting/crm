@@ -1,4 +1,4 @@
-"""CRM QA suite: 44 test cases, each run at desktop (1280x800) and phone (390x844, touch)."""
+"""CRM QA suite: 45 test cases, each run at desktop (1280x800) and phone (390x844, touch)."""
 import asyncio, json, re, sys, time, traceback
 from datetime import date, timedelta
 from playwright.async_api import async_playwright
@@ -1097,6 +1097,93 @@ async def t44(pg, w, errs):
     check(c["source"] == "Referral" and c["industry"] == "" and c["type"] == "customer", "could not change or clear a value")
     note("4 off-list values shown and kept after saving another box; source changed to Referral and industry cleared when picked")
 
+@test(45, "Google mode (mocked APIs): use a Sheet someone shared; losing access locks the person out and never makes a blank Sheet")
+async def t45(pg, w, errs):
+    init = """
+      window.__calls = []; window.__picker = null;
+      const flag = k => localStorage.getItem('mock.' + k);
+      window.google = { accounts: { oauth2: { initTokenClient: (o) => ({ requestAccessToken: () => setTimeout(() => o.callback({access_token: 'tok', expires_in: 3600}), 10) }), revoke: () => {} } },
+        picker: { ViewId: {SPREADSHEETS: 'spreadsheets'}, DocsViewMode: {LIST: 'list'}, Action: {PICKED: 'picked', CANCEL: 'cancel'}, Response: {ACTION: 'action', DOCUMENTS: 'docs'}, Document: {ID: 'id'},
+          DocsView: class { constructor(id) { this.id = id; } setOwnedByMe(v) { this.owned = v; return this; } setMode() { return this; } },
+          PickerBuilder: class { setTitle() { return this; } setAppId(v) { this.app = v; return this; } setOAuthToken(v) { this.tok = v; return this; } addView(v) { this.view = v; return this; } setCallback(f) { this.cb = f; return this; }
+            build() { const b = this; return { dispose() {}, setVisible() { window.__picker = {app: b.app, tok: b.tok, view: b.view.id, owned: b.view.owned}; b.cb({action: 'loaded'});
+              setTimeout(() => { const p = flag('pick'); b.cb(p ? {action: 'picked', docs: [{id: p}]} : {action: 'cancel'}); }, 20); } }; } } } };
+      window.gapi = { load: (n, o) => setTimeout(o.callback, 5) };
+      const realFetch = window.fetch;
+      window.fetch = async (url, opts = {}) => {
+        url = String(url);
+        if (!/googleapis\\.com/.test(url)) return realFetch(url, opts);
+        const method = opts.method || 'GET'; window.__calls.push({url, method, body: opts.body || ''});
+        const J = (o, st = 200) => new Response(JSON.stringify(o), {status: st, headers: {'Content-Type': 'application/json'}});
+        const deny = () => J({error: {message: 'The caller does not have permission'}}, 403);
+        if (url.includes('/drive/v3/files')) return J({files: [{id: 'SHARED', ownedByMe: false}].concat(flag('own') ? [{id: 'OWN', ownedByMe: true}] : [])});
+        if (url.endsWith('/v4/spreadsheets')) return J({spreadsheetId: 'BLANK'});
+        if (url.includes('/SHARED')) { if (flag('removed')) return deny(); if (flag('viewer') && method !== 'GET') return deny(); }
+        if (url.includes('fields=sheets.properties.title')) return J({sheets: (url.includes('/SHARED') ? ['Contacts','Deals','Activities','Settings'] : ['Sheet1']).map(t => ({properties: {title: t}}))});
+        if (url.includes('values:batchGet')) return J({valueRanges: [
+          {values: [['id','name','company','createdAt','updatedAt']].concat(url.includes('/SHARED') ? [['s1','Shared Person','Shared Co','2026-12-01T00:00:00Z','2026-12-01T00:00:00Z']] : url.includes('/OWN') ? [['o1','Own Person','Own Co','2026-12-01T00:00:00Z','2026-12-01T00:00:00Z']] : [])},
+          {values: []}, {values: []}, {values: []}]});
+        return J({});
+      };
+      document.addEventListener('DOMContentLoaded', () => ['https://accounts.google.com/gsi/client', 'https://apis.google.com/js/api.js'].forEach(u => { const s = document.createElement('script'); s.type = 'text/plain'; s.setAttribute('src', u); document.head.appendChild(s); }));
+    """
+    ctx = pg.context; await ctx.add_init_script(init)
+    setf = lambda k, v: pg.evaluate("([k, v]) => v ? localStorage.setItem('mock.' + k, v) : localStorage.removeItem('mock.' + k)", [k, v])
+    names = lambda p: p.evaluate("CRM.state.contacts.map(c => c.name)")
+    calls = lambda p: p.evaluate("window.__calls")
+    made = lambda cs: [c for c in cs if c["url"].endswith("/v4/spreadsheets")]
+    writes = lambda cs: [c for c in cs if "/spreadsheets/" in c["url"] and c["method"] != "GET"]
+    SH = '[data-act="g-shared"]'
+    await pg.goto(BASE + "#/settings"); await pg.wait_for_selector("#view h1")
+    await pg.evaluate("localStorage.setItem('ccc-crm.clientId', JSON.stringify('12345-abc.apps.googleusercontent.com'))")
+    await pg.check("input[name=src][value=google]"); await pg.wait_for_timeout(100)
+    check(await pg.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "sideways overflow")
+    # 1. Closing the picker, or picking a file that isn't a CRM Sheet, changes nothing
+    await click(pg, SH, w); await pg.wait_for_timeout(300)
+    check(await pg.evaluate("window.__picker") == {"app": "12345", "tok": "tok", "view": "spreadsheets", "owned": False}, "picker set up wrong")
+    await setf("pick", "OTHER"); await click(pg, SH, w); await pg.wait_for_timeout(300)
+    check("isn't a CRM Sheet" in await pg.locator("#toasts").inner_text(), "no message for a non-CRM file")
+    cs = await calls(pg); check(not made(cs) and not writes(cs), "something was created or written")
+    check(await pg.evaluate("localStorage.getItem('ccc-crm.sheetId')") is None, "a Sheet was remembered")
+    # 2. Pick the shared Sheet: its contacts load, nothing is created, edits go to it; it sticks after a reload
+    await setf("pick", "SHARED"); await click(pg, SH, w); await pg.wait_for_timeout(400)
+    check(await names(pg) == ["Shared Person"], f"shared contacts not loaded: {await names(pg)}")
+    check(await pg.locator("#sharedNote").count() == 1 and await pg.locator('[data-act="g-own"]').count() == 1, "Settings doesn't show the shared Sheet")
+    check(await pg.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "sideways overflow when connected")
+    await nav(pg, "contact/s1"); await pg.fill("#cform [name=title]", "Boss"); await click(pg, '#cform button[type=submit]', w); await pg.wait_for_timeout(900)
+    cs = await calls(pg); wr = writes(cs)
+    check(not made(cs), "a blank Sheet was made")
+    check(wr and all("/SHARED/" in c["url"] for c in wr) and any("Boss" in c["body"] for c in wr), "edit not saved to the shared Sheet")
+    await pg.reload(); await pg.wait_for_timeout(600)
+    check(await names(pg) == ["Shared Person"], "shared Sheet not remembered after a reload")
+    # 3. View only: the save fails with a plain message and the CRM stays open
+    await setf("viewer", "1"); await nav(pg, "contact/s1"); await pg.fill("#cform [name=title]", "X"); await click(pg, '#cform button[type=submit]', w); await pg.wait_for_timeout(900)
+    check("not change it" in await pg.locator("#toasts").inner_text() and await names(pg) == ["Shared Person"], "view-only message wrong")
+    await setf("viewer", "")
+    # 4. Access taken away while the CRM is open: the next save clears the contacts off the screen
+    await pg.reload(); await pg.wait_for_timeout(600); await setf("removed", "1")
+    await nav(pg, "contact/s1"); await pg.fill("#cform [name=title]", "Y"); await click(pg, '#cform button[type=submit]', w); await pg.wait_for_timeout(900)
+    check(await names(pg) == [] and "Shared Person" not in await pg.locator("body").inner_text(), "contacts still showing after access was removed")
+    check("don't have access" in await pg.locator("#banner").inner_text() and await pg.locator("#banner").is_visible(), "no message about lost access")
+    # ...and after a reload: still locked out, no blank Sheet
+    await pg.reload(); await pg.wait_for_timeout(600); await nav(pg, "contacts")
+    check(await names(pg) == [] and "don't have access" in await pg.locator("#banner").inner_text(), "not locked out after a reload")
+    check(not made(await calls(pg)) and not writes(await calls(pg)), "a blank Sheet was made after access was removed")
+    # 5. Shared again; a second tab follows when the first switches to the person's own Sheet
+    await setf("removed", ""); await setf("own", "1"); await pg.reload(); await pg.wait_for_timeout(600)
+    pg2 = await ctx.new_page(); await pg2.goto(BASE + "#/contacts"); await pg2.wait_for_timeout(700)
+    check(await names(pg2) == ["Shared Person"], "second tab not on the shared Sheet")
+    await nav(pg, "settings"); await click(pg, '[data-act="g-own"]', w); await click(pg, '#modal [data-m="ok"]', w); await pg.wait_for_timeout(700)
+    check(await names(pg) == ["Own Person"] and await names(pg2) == ["Own Person"], f"tabs {await names(pg)} {await names(pg2)}")
+    check(not writes(await calls(pg)) and not writes(await calls(pg2)), "switching wrote to a Sheet")
+    await pg2.close()
+    # 6. "Use my own Sheet" with none yet makes one, instead of finding the shared one again
+    await setf("own", ""); await click(pg, SH, w); await pg.wait_for_timeout(500)
+    check(await names(pg) == ["Shared Person"], "could not go back to the shared Sheet")
+    await click(pg, '[data-act="g-own"]', w); await click(pg, '#modal [data-m="ok"]', w); await pg.wait_for_timeout(700)
+    check(len(made(await calls(pg))) == 1 and "Shared Person" not in await names(pg), "own Sheet not used")
+    note("cancel and wrong file change nothing; shared contacts load, edits save to the shared Sheet, kept after reload; view only explained; access removed = contacts cleared, message, no blank Sheet; tabs follow a switch")
+
 # ------------------------------------------------------------------ runner
 async def main():
     only = set(int(x) for x in sys.argv[1:]) if len(sys.argv) > 1 else None
@@ -1118,7 +1205,7 @@ async def main():
                     row[wname] = "PASS"
                 except Exception as e:
                     row[wname] = "FAIL: " + (str(e) if isinstance(e, Fail) else traceback.format_exc(limit=2).strip().splitlines()[-1])[:300]
-                if errs and row[wname] == "PASS" and tid not in (15, 31, 32, 33, 34, 36, 37, 38, 41):  # Google-mock tests load a stand-in GSI script tag that 404s
+                if errs and row[wname] == "PASS" and tid not in (15, 31, 32, 33, 34, 36, 37, 38, 41, 45):  # Google-mock tests load a stand-in GSI script tag that 404s
                     row[wname] = "FAIL: console errors " + "; ".join(errs)[:200]
                 row[wname + "_actual"] = "; ".join(NOTES); row[wname + "_secs"] = round(time.time() - t0, 1)
                 await ctx.close()

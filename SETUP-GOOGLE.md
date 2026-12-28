@@ -11,7 +11,7 @@ Your data goes in a Google Sheet in **your** Drive, and follow-ups go on **your*
 
 ## 2. Turn on the three APIs
 1. Open **APIs & Services → Library**.
-2. Search for and **Enable** each of these: **Google Sheets API**, **Google Drive API**, **Google Calendar API**.
+2. Search for and **Enable** each of these: **Google Sheets API**, **Google Drive API**, **Google Calendar API**, **Google Picker API** (Picker lets a second person open a sheet you share).
 
 ## 3. Set up the consent screen
 Open **Google Auth Platform** (older screens call it **APIs & Services → OAuth consent screen**) and click **Get started**. Then follow 3A or 3B.
@@ -48,6 +48,25 @@ Use this when Internal isn't offered (the project shows **No organization**).
    - *View and edit events on all your calendars*: used only to add follow-up events.
 3. First time: the app creates a sheet named **CCC CRM Data** and asks whether to start empty or copy the demo data. Choose **Start empty** for real use.
 4. Do the same on your phone, using the same Client ID and the same account. Both devices read and write the same sheet.
+
+## Give another person access
+
+Each person uses their own Google account. They never need your password.
+
+1. **Share the sheet.** Open **CCC CRM Data** from Settings, click **Share**, add their email as **Editor** and click **Send**.
+2. **Turn off resharing.** In the same Share window, click the gear and untick **Editors can change permissions and share**. Otherwise they can let other people in.
+3. **Let them sign in** (External only). Google Cloud → **Google Auth Platform → Audience → Test users → Add users**, add their email and save.
+4. **They connect.** On their device they open the CRM, go to **Settings**, choose **My Google Workspace** and click **Use a Sheet someone shared with me** (not Connect Google). They sign in, pick **CCC CRM Data** and click **Select**. They do this once on each device.
+
+What to know:
+- **One person saves at a time.** Two people changing things at the same moment can overwrite each other.
+- **Follow-up events go on the calendar of whoever saves them.** They don't move to the next person's calendar. The next step itself stays on the contact for everyone.
+
+### Take someone's access away
+1. Open the sheet, click **Share**, click the arrow next to their name, choose **Remove access** and save.
+2. (External only) Take their email off **Test users**.
+
+The CRM stops loading and saving for them. A CRM page they already have open can keep showing contacts until it reloads or they try to save. Anything they exported or copied before that stays with them.
 
 ## Good to know
 - **Sessions last about an hour.** After that, the app shows a **Reconnect** button. One tap and you're back. Nothing is lost while the app is open; unsaved changes are flagged.

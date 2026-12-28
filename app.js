@@ -567,7 +567,9 @@
           <div class="actions" style="margin-top:10px">
             ${googleReady ? `<span class="pill good">Connected</span><a class="btn small" href="${esc(G.sheetUrl())}" target="_blank" rel="noopener">Open my Google Sheet</a><button class="btn small" data-act="g-out">Disconnect</button>`
               : `<button class="btn cta" data-act="g-connect">Connect Google</button>`}
+            ${G.isShared() ? `<button class="btn small" data-act="g-own">Use my own Sheet instead</button>` : `<button class="btn${googleReady ? " small" : ""}" data-act="g-shared">Use a Sheet someone shared with me</button>`}
           </div>
+          ${G.isShared() ? `<p class="small" id="sharedNote" style="margin-bottom:0">You're using a CRM Sheet someone shared with you. Follow-up events go on your own Google Calendar.</p>` : ""}
           <p class="small muted">Your data stays in your own Google account. See SETUP-GOOGLE.md for the one-time setup.</p>
         </div>
       </section>`}
@@ -695,6 +697,12 @@
       S = Demo.reset(); toast("Sample data restored"); render();
     } else if (act === "jump") { const col = $(`.col[data-stage="${b.dataset.stage}"]`); const bd = $("#board"); if (col && bd) bd.scrollTo({ left: col.offsetLeft - 14, behavior: "smooth" }); }
     else if (act === "g-connect") connectGoogle();
+    else if (act === "g-shared") useShared();
+    else if (act === "g-own") {
+      if (G.isBusy()) { toast("Still saving. Try again in a moment."); return; }
+      if (!(await confirmBox("Use your own Sheet?", "This CRM will stop using the shared Sheet on this device and open your own. Nothing in the shared Sheet changes.", "Use my own"))) return;
+      dropGoogleData(); G.forgetSheet(); render(); connectGoogle();
+    }
     else if (act === "g-out") { G.signOut(); googleReady = false; setSync("Google disconnected"); render(); }
   });
 
@@ -777,8 +785,29 @@
       setSync("Signing in…");
       if (!G.hasToken()) await G.signIn(id);
       await loadGoogle(true);
-    } catch (e) { setSync("Not connected", true); toast(e.message); }
+    } catch (e) { setSync(e.noAccess ? "No access" : "Not connected", true); toast(e.message); }
   }
+  // CRM-019: work in a Sheet another person shared. Must start from a click (may open the sign-in popup).
+  async function useShared() {
+    if (G.isBusy()) { toast("Still saving. Try again in a moment."); return; }
+    const id = ($("#clientId") && $("#clientId").value.trim()) || clientId();
+    if (!id) { toast("Paste your Google OAuth Client ID in Settings first"); return; }
+    local.set("clientId", id);
+    const back = () => googleReady ? setSync("Synced") : setSync("Not connected", true);
+    try {
+      if (!G.hasToken()) { setSync("Signing in…"); await G.signIn(id); }
+      setSync("Pick a Sheet…");
+      const picked = await G.pickSheet(id);
+      if (!picked) return back();
+      if (G.isBusy()) { back(); toast("Still saving. Try again in a moment."); return; }
+      await G.useSharedSheet(picked);
+      dropGoogleData(); render();
+      await loadGoogle(false);
+      toast("Connected to the shared Sheet");
+    } catch (e) { back(); toast(e.message); }
+  }
+  // Clear the loaded contacts and stop saving until a Sheet is loaded again.
+  function dropGoogleData() { googleReady = false; S = { contacts: [], deals: [], activities: [], settings: {} }; sel.clear(); fuSel.clear(); }
   async function loadGoogle(interactive) {
     setSync("Loading…");
     const data = await G.load();
@@ -799,6 +828,11 @@
     else if (st === "saved") setSync("Synced");
     else if (st === "error") { setSync("Not saved", true); toast("Couldn't save to Google: " + msg); }
     else if (st === "signedout") { googleReady = false; $("#banner").hidden = true; setSync("Google disconnected", true); render(); }
+    else if (st === "sheet") { if (source() === "google") { dropGoogleData(); render(); if (G.hasToken()) loadGoogle(false).catch(() => {}); } }
+    else if (st === "noaccess") {
+      dropGoogleData(); setSync("No access", true); render();
+      const bn = $("#banner"); bn.innerHTML = `<span>You don't have access to the shared CRM Sheet any more. Ask its owner to share it with you again, or change Sheets in Settings.</span><a class="btn cta small" href="#/settings">Settings</a>`; bn.hidden = false;
+    }
     else if (st === "token") { if (source() === "google" && !googleReady) loadGoogle(false).catch(() => {}); }
     else if (st === "expired") {
       googleReady = false; setSync("Reconnect needed", true);
@@ -834,7 +868,7 @@
     G.init(C, SCHEMA, onGoogleStatus);
     if (source() === "google") {
       S = { contacts: [], deals: [], activities: [], settings: {} };
-      if (G.hasToken()) { try { await loadGoogle(false); } catch (e) { setSync("Not connected", true); render(); } }
+      if (G.hasToken()) { try { await loadGoogle(false); } catch (e) { setSync(e.noAccess ? "No access" : "Not connected", true); render(); } }
       else { setSync("Not connected", true); render(); }
     } else { S = Demo.load(); setSync(demoLabel()); render(); }
   }

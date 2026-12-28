@@ -23,6 +23,18 @@ As CCC, I want a defined way to scope a client CRM build, set it up in the clien
 
 ## Testing
 
+### CRM-019 · Feature · M — Use a Sheet someone shared with me
+As a business owner, I want a second person to work in the same CRM Data sheet, and to be able to take that access away.
+- Found 2026-12-28 and confirmed live by Sarah with a second Google account: the CRM made that person a blank Sheet instead of opening the shared one. `drive.file` only covers files a person made with the app or picked in it.
+- [x] Settings has **Use a Sheet someone shared with me**: Google's file picker, checks it's a CRM Sheet, remembers it on that device. Same narrow permission as before.
+- [x] Access taken away: contacts clear off the screen on the next load or save, with a message. The CRM never makes a blank Sheet in its place.
+- [x] View-only access is explained. **Use my own Sheet instead** goes back. Other tabs follow a switch, and pending rows only go to the Sheet they came from.
+- [x] Setup guides cover adding and removing a person.
+- Approved by Sarah 2026-12-28. Passes 45/45 (test 45, mocked Google). Needs the **Google Picker API** turned on in each Cloud project.
+- Waiting on Sarah's live check: second account picks the shared Sheet and sees the contacts, then loses access when removed. Also try the picker once on a phone.
+- Known limits: follow-up events stay on the calendar of whoever saved them; two people saving at once can overwrite each other (CRM-006, N3).
+- Until the live check passes, hold "owner plus one", the $100 third-person add-on and the "employee leaves" copy.
+
 ### CRM-018 · Bug · S — Dropdown values not on the lists get erased
 As Sarah, I want a lead source, contact type or industry that isn't on the CRM's lists to stay put when I save a contact.
 - Cause: the dropdown couldn't show a value that wasn't on its list, so it showed blank, and saving anything on the contact wrote the blank back (D-08).
@@ -86,14 +98,6 @@ As a business on Microsoft 365, I want the CRM to keep data in Excel in OneDrive
 
 ### CRM-004 · Feature · M — CSV import
 As a template buyer switching CRMs, I want to import my contacts from a CSV so I don't retype them.
-
-### CRM-019 · Risk · size TBD — A second person may not reach the shared Sheet
-As a business owner, I want a second person to work in the same CRM Data sheet, and to be able to take that access away.
-- Found 2026-12-28 by reading the code, not yet seen live. The app asks Google for `drive.file`, which covers files a person made with the app or opened in it through a file picker. The CRM has no picker. A second person's search would likely miss the shared sheet, and `findOrCreateSheet` would then make them their own blank one.
-- Affects the pilot terms (owner plus one), the $100 third-person add-on and `template/SETUP.md` ("Adding a person").
-- Not tested: adding a person, removing a person. Follow-up events go on each person's own primary Google Calendar, so they don't pass to the next person.
-- Live test 2026-12-28 (Sarah, second Google account, private window): the CRM showed "New Google Sheet created" instead of the shared contacts. Matches the code reading. Sarah confirmed CCC CRM Data was already shared with that account. Confirmed: a second person can't reach the shared Sheet.
-- Proposed fix, waiting on Sarah's OK: a Google file picker so a second person chooses the shared Sheet once. Then retest adding and removing a person.
 
 ### CRM-006 · Risk · M — Open risks (QA workbook, Not Covered tab)
 Two devices editing at once (N3), session expiry (N4), real-phone card drag (N6), other browsers (N7), accessibility (N8), large data (N9), offline (N10), time zones/DST (N13), security review (N14).

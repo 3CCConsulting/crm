@@ -39,9 +39,9 @@ Keep a notepad open. You'll copy two things along the way: your **site address**
 3. **Organization:** if your business uses Google Workspace and your organization is listed, pick it. If you only see **No organization**, that's fine.
 4. Click **Create**, then select the project so its name shows in the top bar.
 
-### 2b. Turn on three APIs
+### 2b. Turn on four APIs
 1. Open **APIs & Services → Library**.
-2. Search for and **Enable** each one: **Google Sheets API**, **Google Drive API**, **Google Calendar API**.
+2. Search for and **Enable** each one: **Google Sheets API**, **Google Drive API**, **Google Calendar API**, **Google Picker API**. (Picker is what lets a second person open a sheet you share with them.)
 
 ### 2c. Set up the sign-in screen
 Open **Google Auth Platform** (older screens call it **APIs & Services → OAuth consent screen**) and click **Get started**.
@@ -74,7 +74,7 @@ New origins can take from 5 minutes to a few hours to start working. If you get 
 3. Click **Commit changes**. Wait a minute for the site to update.
 4. Open your CRM and go to **Settings → Where your data lives**. Choose **My Google Workspace** and click **Connect Google**.
 5. Pick the account that should own the data and approve the two permissions:
-   - *See, edit, create and delete only the specific Google Drive files you use with this app.* The CRM can only touch the sheet it creates, not the rest of your Drive.
+   - *See, edit, create and delete only the specific Google Drive files you use with this app.* The CRM can only touch the sheet it creates or one you pick, not the rest of your Drive.
    - *View and edit events on all your calendars.* Used only to add, move and remove your follow-up events.
 6. The first time, the app creates a sheet named **CRM Data** and asks whether to start empty or copy the sample data. Choose **Start empty**.
 7. On your phone, open the same address, go to Settings, choose **My Google Workspace** and connect with the same account. Both devices use the same sheet.
@@ -119,6 +119,27 @@ If every box is ticked, you're set up.
 
 ---
 
+## Give another person access
+
+Each person uses their own Google account. They never need your password.
+
+1. **Share the sheet.** Open **CRM Data** from Settings, click **Share**, add their email as **Editor** and click **Send**.
+2. **Turn off resharing.** In the same Share window, click the gear and untick **Editors can change permissions and share**. Otherwise they can let other people in.
+3. **Let them sign in** (External only). Google Cloud → **Google Auth Platform → Audience → Test users → Add users**, add their email and save.
+4. **They connect.** On their device they open the CRM, go to **Settings**, choose **My Google Workspace** and click **Use a Sheet someone shared with me** (not Connect Google). They sign in, pick **CRM Data** and click **Select**. They do this once on each device.
+
+What to know:
+- **One person saves at a time.** Two people changing things at the same moment can overwrite each other.
+- **Follow-up events go on the calendar of whoever saves them.** They don't move to the next person's calendar. The next step itself stays on the contact for everyone.
+
+### Take someone's access away
+1. Open the sheet, click **Share**, click the arrow next to their name, choose **Remove access** and save.
+2. (External only) Take their email off **Test users**.
+
+The CRM stops loading and saving for them. A CRM page they already have open can keep showing contacts until it reloads or they try to save. Anything they exported or copied before that stays with them.
+
+---
+
 ## Good to know
 
 - **Your sheet is your database.** Open it any time from Settings. Google keeps its version history (File → Version history).
@@ -127,7 +148,7 @@ If every box is ticked, you're set up.
 - **Sessions last about an hour.** Then the CRM shows **Reconnect**. One click and you're back.
 - **One sign-in covers every tab** in the same browser. **Disconnect** signs out every tab.
 - **Follow-up times use your device's time zone.** If an event lands at the wrong hour, check Google Calendar → Settings → General → Time zone.
-- **Adding a person** (External only): add their email under Audience → Test users. Then they open the same address and connect with their own Google account. They'll only see the data if you share the **CRM Data** sheet with them.
+- **Adding or removing a person:** see *Give another person access* above.
 - **The sample data** on `?demo` is made up and lives only in that browser tab. It never touches your sheet.
 
 ## Troubleshooting
@@ -139,5 +160,7 @@ If every box is ticked, you're set up.
 | *"Google hasn't verified this app"* | Normal for your own External app in Testing. | Click **Continue**. |
 | "Add your Google OAuth Client ID in Settings first" | `config.js` has no Client ID yet, or the site hasn't updated. | Part 3, then wait a minute and reload. |
 | Signed in with the wrong account | The browser picked your default Google account. | Disconnect in Settings, then connect again and pick the right account. |
+| A second person sees an empty CRM | They clicked **Connect Google**, which opened a new sheet of their own. | Settings → **Use a Sheet someone shared with me**, then pick your sheet. |
+| The file picker is blank or shows an error | The Google Picker API is off, or the browser blocks third-party cookies (private windows often do). | Part 2b: enable it, wait a few minutes. Use a normal window. |
 | Old behavior after an update | Your browser is using cached files. | Press **Ctrl + Shift + R** (on a phone, close and reopen the tab). |
 | Blank page after editing `config.js` | A typo in the file, usually a missing comma or quote. | Undo the last change from the file's History on GitHub. |
