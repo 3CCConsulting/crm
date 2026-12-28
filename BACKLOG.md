@@ -14,9 +14,11 @@ As CCC, I want a defined way to scope a client CRM build, set it up in the clien
 - First deliverable (approved 2026-12-09): a blank one-page CRM Build Plan, a fillable PDF the client signs before setup, attached to the signed pilot terms as a schedule. The CRM PO builds the blank template; Sales & Client Delivery fills it in per client.
 - Pilot version only. Google Workspace only until CRM-003 is done. Standard fields only until "add a field" is confirmed doable for one client without changing Sarah's CRM.
 - Must match MKT-08 pilot terms: $375 refundable until setup starts, $375 at handoff; "anything not listed in this plan"; contacts loaded by the client, or the up-to-50 add-on.
-- 2026-12-28: Sarah gave the go. Blank plan drafted (`0 - CCC\CRM\Build Plan`): one page, fillable, fill test passed. Waiting on Sarah's approval of the draft.
+- 2026-12-28: Sarah gave the go. Blank plan drafted (`0 - CCC\CRM\Build Plan`): one page, fillable, fill test passed. **Blank Build Plan approved by Sarah 2026-12-28.**
 - 2026-12-28 rulings: access for the owner plus one; the app sits in the client's own free GitHub account; up to 50 contacts loaded together at the walkthrough and included in the $750 (replaces the $200 add-on on pilots).
 - 2026-12-28 price rulings: standard builds are paid half at signing and half at the handoff walkthrough, with the first half refundable until setup starts (price still about $1,500 until the pilots are timed). Loading more than 50 contacts, or a list that needs cleaning up, is $200 flat for up to 200 contacts, cleanup included; bigger or messier lists are quoted. Test 200 contacts before offering it.
+- 2026-12-28: pilots are Google only until CRM-003 is built. List cleanup is done in the client's own Google account, and CCC keeps no copy.
+- Left before the first pilot: one paste in a real Google Sheet with the CRM closed, a 200-contact test before offering the $200 load, and GitHub Support's answer on hosting a client's private CRM on GitHub Pages.
 - Paste test 2026-12-28 (simulated Sheet): 50 made-up contacts pasted with the CRM closed load clean. Pasted while the CRM is open, the next save in the CRM wipes them (N3). Close the CRM in every tab and device before pasting. One paste in a real Google Sheet still owed before the first pilot.
 
 ## Testing
