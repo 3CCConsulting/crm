@@ -92,7 +92,8 @@ As a business owner, I want a second person to work in the same CRM Data sheet, 
 - Found 2026-12-28 by reading the code, not yet seen live. The app asks Google for `drive.file`, which covers files a person made with the app or opened in it through a file picker. The CRM has no picker. A second person's search would likely miss the shared sheet, and `findOrCreateSheet` would then make them their own blank one.
 - Affects the pilot terms (owner plus one), the $100 third-person add-on and `template/SETUP.md` ("Adding a person").
 - Not tested: adding a person, removing a person. Follow-up events go on each person's own primary Google Calendar, so they don't pass to the next person.
-- Next: two-account live test. Any fix needs Sarah's OK.
+- Live test 2026-12-28 (Sarah, second Google account, private window): the CRM showed "New Google Sheet created" instead of the shared contacts. Matches the code reading. Still to confirm: that CCC CRM Data was shared with that account as an editor before connecting.
+- Proposed fix, waiting on Sarah's OK: a Google file picker so a second person chooses the shared Sheet once. Then retest adding and removing a person.
 
 ### CRM-006 · Risk · M — Open risks (QA workbook, Not Covered tab)
 Two devices editing at once (N3), session expiry (N4), real-phone card drag (N6), other browsers (N7), accessibility (N8), large data (N9), offline (N10), time zones/DST (N13), security review (N14).
