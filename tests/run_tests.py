@@ -288,7 +288,7 @@ async def t15(pg, w, errs):
 @test(16, "Contacts list: all shown, search and type filter work")
 async def t16(pg, w, errs):
     await go(pg, "contacts")
-    check(await pg.locator("#clist a.row").count() == 12, "not 12 contacts")
+    check(await pg.locator("#clist a.row").count() == 13, "not 13 contacts")
     await pg.fill("#cq", "riverbend")
     check(await pg.locator("#clist a.row").count() == 1, "search 'riverbend' should match 1")
     await pg.fill("#cq", "plumbing")  # matches company names and the HVAC / plumbing / electrical industry
@@ -299,7 +299,7 @@ async def t16(pg, w, errs):
     await pg.select_option("#ctype", "Referral partner")
     n = await pg.locator("#clist a.row").count()
     check(n == 2, f"referral partners {n}")
-    note(f"12 shown; 'riverbend' 1; 'plumbing' {exp}; Referral partner filter {n}")
+    note(f"13 shown; 'riverbend' 1; 'plumbing' {exp}; Referral partner filter {n}")
 
 @test(17, "New contact: name required; text is escaped (no script injection)")
 async def t17(pg, w, errs):
@@ -462,7 +462,7 @@ async def t28(pg, w, errs):
     check(text.startswith("﻿Name,Company,Title,Email"), "header/BOM wrong")
     import csv, io
     rows = list(csv.reader(io.StringIO(text.lstrip("﻿"))))
-    check(len(rows) == 1 + 13, f"rows {len(rows)}")
+    check(len(rows) == 1 + 14, f"rows {len(rows)}")
     evil = [r for r in rows if "HYPERLINK" in r[0]][0]
     check(evil[0].startswith("'="), f"formula not guarded: {evil[0]}")
     check(evil[1] == 'Smith, "Jr" & Co', f"quoting broken: {evil[1]}")
@@ -1063,6 +1063,9 @@ async def t43(pg, w, errs):
         check(got[-1] == ["Total"] + tot, f"{label} total {got[-1]} vs {tot}")
         return got
     await verify("sample data")
+    # The demo shows a useful mix: several customers, from more than one source
+    cust = [r for r in (await rows())[:-1] if int(r[2]) > 0]
+    check(len(cust) >= 2 and max(int(r[2]) for r in cust) >= 2, f"demo mix too thin {cust}")
     # Two won deals on one contact count as one customer (Tri-State has two)
     s = await state(pg)
     check(sum(1 for d in s["deals"] if d["contactId"] == "c4" and d["stage"] == "won") == 2, "sample c4 should have 2 won deals")

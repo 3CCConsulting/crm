@@ -20,7 +20,8 @@ window.CRM_SAMPLE = function () {
     ["c9", "Beth Sorensen", "Riverbend Plumbing Co.", "Owner", "HVAC / plumbing / electrical", "Referral", "Past client", "", 0],
     ["c10", "Andre Thomas", "Keystone Electric", "General Manager", "HVAC / plumbing / electrical", "Referral partner", "Prospect", "Confirm on-site walkthrough date", 11],
     ["c11", "Grace Kim", "Northside Family Dental", "Practice Manager", "Healthcare", "Website form", "Prospect", "Check if budget got approved", -5],
-    ["c12", "Sam Porter", "Oakmont Business Law", "Attorney", "Professional services", "Event / networking", "Referral partner", "", 0]
+    ["c12", "Sam Porter", "Oakmont Business Law", "Attorney", "Professional services", "Event / networking", "Referral partner", "", 0],
+    ["c13", "Nora Ellison", "Cedar Grove Cabinets", "Owner", "Manufacturing", "Referral", "Client", "Quarterly check-in", 16]
   ].map(([id, name, company, title, industry, source, type, nextStep, due], i) => ({
     id, name, company, title, industry, source, type,
     email: name.toLowerCase().split(" ")[0] + "@" + company.toLowerCase().replace(/[^a-z]/g, "").slice(0, 14) + ".example",
@@ -48,7 +49,9 @@ window.CRM_SAMPLE = function () {
     ["d9", "c10", "Keystone: Readiness Assessment", "call", "one-time", 750, "", "", 10],
     ["d10", "c11", "Northside Dental: Policy binder", "proposal", "one-time", 2200, "", "", 2],
     ["d11", "c4", "Tri-State: Prequal packet", "won", "one-time", 1500, "", "", -40],
-    ["d12", "c2", "Bluegrass: Quarterly check retainer", "lead", "retainer", 300, 6, "", 60]
+    ["d12", "c2", "Bluegrass: Quarterly check retainer", "lead", "retainer", 300, 6, "", 60],
+    ["d13", "c13", "Cedar Grove: Shop procedures set", "won", "one-time", 2400, "", "", -55],
+    ["d14", "c9", "Riverbend: Toolbox talk kit", "won", "one-time", 1200, "", "", -200]
   ].map(([id, contactId, title, stage, valueType, amount, months, probability, close]) => ({
     id, contactId, title, stage, valueType, amount: String(amount), months: String(months), probability: String(probability),
     expectedClose: day(close),
