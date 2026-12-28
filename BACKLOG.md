@@ -18,7 +18,7 @@ As Sarah, I want customers and won money totaled by lead source so I can see whi
 - [x] A customer is a contact with at least one won deal; several won deals on one contact count once.
 - [x] No new fields and no Google Sheet changes.
 - [x] Demo: one made-up client and two won deals added, so the table shows 3 customers from 2 sources.
-- Approved 2026-12-28. Passes 43/43 (test 43; contact counts in two older tests updated for the new sample contact). Waiting on Sarah's live check, the QA workbook update and the PC copy (DoD steps 4 and 8).
+- Approved 2026-12-28. Passes 43/43 (test 43; contact counts in two older tests updated for the new sample contact). QA workbook and PC copy updated 2026-12-28. Waiting on Sarah's live check.
 
 ### CRM-005 · Feature · M — Package the Google template
 As CCC, I want the Google template packaged so a business owner (or I, on a CRM Build) can set up their own copy without me rebuilding anything.
