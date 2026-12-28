@@ -8,17 +8,15 @@ Sizes: S (under a session), M (about a session), L (several sessions).
 
 ## In progress
 
-_(none)_
+### CRM-007 · Service · M — CRM Build service
+As CCC, I want a defined way to scope a client CRM build, set it up in the client's own account, and hand it off.
+- Moved from PB-05 D280 on 2026-12-05. Approved to Ready 2026-12-09.
+- First deliverable (approved 2026-12-09): a blank one-page CRM Build Plan, a fillable PDF the client signs before setup, attached to the signed pilot terms as a schedule. The CRM PO builds the blank template; Sales & Client Delivery fills it in per client.
+- Pilot version only. Google Workspace only until CRM-003 is done. Standard fields only until "add a field" is confirmed doable for one client without changing Sarah's CRM.
+- Must match MKT-08 pilot terms: $375 refundable until setup starts, $375 at handoff; "anything not listed in this plan"; contacts loaded by the client, or the up-to-50 add-on.
+- 2026-12-28: Sarah gave the go. Blank plan drafted (`0 - CCC\CRM\Build Plan`): one page, 19 fields, fill test passed. Waiting on Sarah's approval of the draft.
 
 ## Testing
-
-### CRM-017 · Feature · S — Customers by lead source
-As Sarah, I want customers and won money totaled by lead source so I can see which sources bring in business.
-- [x] Table on the Forecast page: Contacts, Customers, Won for each lead source, plus a total. Contacts with no source go to a "Not set" row.
-- [x] A customer is a contact with at least one won deal; several won deals on one contact count once.
-- [x] No new fields and no Google Sheet changes.
-- [x] Demo: one made-up client and two won deals added, so the table shows 3 customers from 2 sources.
-- Approved 2026-12-28. Passes 43/43 (test 43; contact counts in two older tests updated for the new sample contact). QA workbook and PC copy updated 2026-12-28. Waiting on Sarah's live check.
 
 ### CRM-005 · Feature · M — Package the Google template
 As CCC, I want the Google template packaged so a business owner (or I, on a CRM Build) can set up their own copy without me rebuilding anything.
@@ -64,13 +62,6 @@ As Sarah, I want to tick follow-ups on the Follow-ups page (or select all) and m
 
 ## Ready
 
-### CRM-007 · Service · M — CRM Build service
-As CCC, I want a defined way to scope a client CRM build, set it up in the client's own account, and hand it off.
-- Moved from PB-05 D280 on 2026-12-05. Approved to Ready 2026-12-09.
-- First deliverable (approved 2026-12-09): a blank one-page CRM Build Plan, a fillable PDF the client signs before setup, attached to the signed pilot terms as a schedule. The CRM PO builds the blank template; Sales & Client Delivery fills it in per client.
-- Pilot version only. Google Workspace only until CRM-003 is done. Standard fields only until "add a field" is confirmed doable for one client without changing Sarah's CRM.
-- Must match MKT-08 pilot terms: $375 refundable until setup starts, $375 at handoff; "anything not listed in this plan"; contacts loaded by the client, or the up-to-50 add-on.
-
 ### CRM-003 · Feature · L — Microsoft 365 version
 As a business on Microsoft 365, I want the CRM to keep data in Excel in OneDrive and follow-ups in Outlook Calendar.
 - Approved 2026-12-08. Plan drafted 2026-12-04 (SETUP-MS365.md, `ms365.js` adapter, its own mocked tests, own live check).
@@ -89,6 +80,7 @@ Two devices editing at once (N3), session expiry (N4), real-phone card drag (N6)
 
 ## Done
 
+- 2026-12-28 · CRM-017 · Customers by lead source on the Forecast page: contacts, customers and won money per source, "Not set" row, total; demo data to match (80ec6dc, 8134d32, test 43). Sarah's live check passed 2026-12-28.
 - 2026-12-05 · CRM-009b · Bulk delete on the Google-connected CRM (390a749, test 37). Sarah's live check passed.
 - 2026-12-05 · CRM-008 · Optional follow-up time; nextTime column at the end of Contacts (7a439ab, test 36). Sarah's live check passed: event landed on Google Calendar.
 - 2026-12-05 · CRM-009 · Tick-and-delete on the Contacts page, demo data (837aa1c, test 35). Sarah's check passed.
