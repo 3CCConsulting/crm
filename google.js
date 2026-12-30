@@ -143,15 +143,16 @@ window.GoogleAdapter = (function () {
     chooseSheet(id, true);
   }
 
-  async function findOrCreateSheet() {
+  async function findOrCreateSheet(mayCreate) {
     if (sheetId) {
       try { await api(`${SHEETS}/${sheetId}?fields=spreadsheetId`); return { id: sheetId, created: false }; }
       catch (e) {
         if (e.status !== 404 && e.status !== 403) throw e;
         if (shared) throw noAccess();
-        sheetId = null;
+        if (mayCreate) sheetId = null;
       }
     }
+    if (!mayCreate) throw new Error("Click Connect Google in Settings to open your CRM Sheet.");
     const q = encodeURIComponent(`name='${cfg.google.sheetName.replace(/'/g, "\\'")}' and mimeType='application/vnd.google-apps.spreadsheet' and trashed=false`);
     const found = await api(`${DRIVE}?q=${q}&fields=files(id,name,ownedByMe)&spaces=drive`);
     // A Sheet you own comes first. A shared one only turns up here if this person already picked it (on another device, say).
@@ -178,8 +179,10 @@ window.GoogleAdapter = (function () {
     });
   }
 
-  async function load() {
-    const info = await findOrCreateSheet(), id = info.id;
+  // mayCreate: only a click on Connect may look for a Sheet or make one. A background load (page open, or a sign-in
+  // in another tab) sticks to the Sheet already chosen, so it can't make a stray blank one.
+  async function load(mayCreate) {
+    const info = await findOrCreateSheet(mayCreate), id = info.id;
     const ranges = TABS.map(t => "ranges=" + encodeURIComponent(`${tabTitle(t)}!A1:ZZ`)).join("&");
     const got = await api(`${SHEETS}/${id}/values:batchGet?${ranges}&valueRenderOption=UNFORMATTED_VALUE`);
     if (id !== sheetId) throw new Error("The Sheet was switched. Loading the new one.");

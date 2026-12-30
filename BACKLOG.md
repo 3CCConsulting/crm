@@ -32,6 +32,8 @@ As a business owner, I want a second person to work in the same CRM Data sheet, 
 - [x] Setup guides cover adding and removing a person.
 - Approved by Sarah 2026-12-28. Passes 45/45 (test 45, mocked Google). Needs the **Google Picker API** turned on in each Cloud project.
 - Live check 1, 2026-12-28 (Sarah): signed in, then Google's picker showed "Can't access your Google Account" (third-party cookies blocked) with no way to close it. Fixed: a Close bar over the picker, and Escape works too. The cookie block itself is a browser setting; steps are in the setup guides.
+- Live check 2, 2026-12-30 (Sarah): PASSED for adding a person. Second account picked the shared Sheet; all 37 contacts showed. Removing access still to check.
+- Fixed 2026-12-30, found in that check with the CRM open in two windows: (1) the "Sample data" bar stayed over real contacts; (2) signing in from one window could make the other create a stray blank Sheet. Only a click on Connect can create one now. Settings no longer tells a second person the data is in their own account. Test 45 extended. Test 27 assumed the current month is always the largest, so it failed at month end; test corrected, app was right.
 - Waiting on Sarah's live check: second account picks the shared Sheet and sees the contacts, then loses access when removed. Also try the picker once on a phone.
 - Known limits: follow-up events stay on the calendar of whoever saved them; two people saving at once can overwrite each other (CRM-006, N3).
 - Until the live check passes, hold "owner plus one", the $100 third-person add-on and the "employee leaves" copy.

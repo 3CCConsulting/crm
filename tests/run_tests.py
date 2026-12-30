@@ -444,7 +444,7 @@ async def t27(pg, w, errs):
     exp_cur = sum(val(d) * (float(d["probability"]) if d["probability"] else probs[d["stage"]]) / 100 for d in s["deals"] if d["stage"] in probs and d["expectedClose"][:7] <= cur)
     check(abs(f["months"][0]["weighted"] - exp_cur) < 0.01, f"current month {f['months'][0]['weighted']} vs {exp_cur}")
     check(await pg.locator("#months .bar").count() == 3, "not 3 month bars")
-    fw = await pg.locator("#months .fill").first.evaluate("e => e.getBoundingClientRect().width")
+    fw = max(await pg.locator("#months .fill").evaluate_all("es => es.map(e => e.getBoundingClientRect().width)"))   # which month is largest depends on today's date
     tw = await pg.locator("#months .track").first.evaluate("e => e.getBoundingClientRect().width")
     check(fw > 0 and abs(fw - tw) < 2, f"largest month bar should fill its track: {fw} of {tw}px")
     stale = await pg.locator("#stale").inner_text()
@@ -1136,6 +1136,8 @@ async def t45(pg, w, errs):
     SH = '[data-act="g-shared"]'
     await pg.goto(BASE + "#/settings"); await pg.wait_for_selector("#view h1")
     await pg.evaluate("localStorage.setItem('ccc-crm.clientId', JSON.stringify('12345-abc.apps.googleusercontent.com'))")
+    demo2 = await ctx.new_page(); await demo2.goto(BASE + "#/contacts"); await demo2.wait_for_selector("#demoBanner")   # a second tab, still on sample data
+    await pg.bring_to_front()
     await pg.check("input[name=src][value=google]"); await pg.wait_for_timeout(100)
     check(await pg.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "sideways overflow")
     # 1. Closing the picker, or picking a file that isn't a CRM Sheet, changes nothing
@@ -1156,12 +1158,16 @@ async def t45(pg, w, errs):
         check(await pg.locator("#sync").inner_text() == "Not connected", "status stuck after closing")
     await setf("stuck", "")
     await setf("pick", "OTHER"); await click(pg, SH, w); await pg.wait_for_timeout(300)
+    check(await demo2.locator("#sync").inner_text() == "Not connected" and not [c for c in await calls(demo2) if "/drive/" in c["url"] or c["method"] != "GET"], "signing in here made the other tab look for or create a Sheet")
     check("isn't a CRM Sheet" in await pg.locator("#toasts").inner_text(), "no message for a non-CRM file")
     cs = await calls(pg); check(not made(cs) and not writes(cs), "something was created or written")
     check(await pg.evaluate("localStorage.getItem('ccc-crm.sheetId')") is None, "a Sheet was remembered")
     # 2. Pick the shared Sheet: its contacts load, nothing is created, edits go to it; it sticks after a reload
     await setf("pick", "SHARED"); await click(pg, SH, w); await pg.wait_for_timeout(400)
     check(await names(pg) == ["Shared Person"], f"shared contacts not loaded: {await names(pg)}")
+    check(await names(demo2) == ["Shared Person"] and await demo2.locator("#demoBanner").count() == 0, "second tab shows real contacts under the Sample data bar")
+    await demo2.close()
+    check("stays in your own" not in await pg.locator("#datasrc").inner_text(), "Settings says shared data is in the person's own account")
     check(await pg.locator("#sharedNote").count() == 1 and await pg.locator('[data-act="g-own"]').count() == 1, "Settings doesn't show the shared Sheet")
     check(await pg.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "sideways overflow when connected")
     await nav(pg, "contact/s1"); await pg.fill("#cform [name=title]", "Boss"); await click(pg, '#cform button[type=submit]', w); await pg.wait_for_timeout(900)

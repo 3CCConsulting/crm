@@ -570,7 +570,7 @@
             ${G.isShared() ? `<button class="btn small" data-act="g-own">Use my own Sheet instead</button>` : `<button class="btn${googleReady ? " small" : ""}" data-act="g-shared">Use a Sheet someone shared with me</button>`}
           </div>
           ${G.isShared() ? `<p class="small" id="sharedNote" style="margin-bottom:0">You're using a CRM Sheet someone shared with you. Follow-up events go on your own Google Calendar.</p>` : ""}
-          <p class="small muted">Your data stays in your own Google account. See SETUP-GOOGLE.md for the one-time setup.</p>
+          <p class="small muted">${G.isShared() ? "The contacts stay in the Google account of the person who shared the Sheet." : "Your data stays in your own Google account."} See SETUP-GOOGLE.md for the one-time setup.</p>
         </div>
       </section>`}
       <form id="stageform" class="panel"><h2>Pipeline stages</h2><p class="small muted" style="margin-top:-6px">Win chance is the default used by the forecast. Any deal can override it.</p>
@@ -586,6 +586,7 @@
   // ---------- router ----------
   function parseHash() { const p = (location.hash || "#/board").replace(/^#\/?/, "").split("/"); return { r: p[0] || "board", a: p[1], b: p[2] }; }
   function render() {
+    showDemoBanner();   // another tab may have switched between sample data and Google
     const { r, a, b } = parseHash();
     const view = V[r] ? r : "board";
     let html;
@@ -810,7 +811,7 @@
   function dropGoogleData() { googleReady = false; S = { contacts: [], deals: [], activities: [], settings: {} }; sel.clear(); fuSel.clear(); }
   async function loadGoogle(interactive) {
     setSync("Loading…");
-    const data = await G.load();
+    const data = await G.load(!!interactive);
     const wasDemo = local.get("data", null);
     S = { contacts: data.contacts, deals: data.deals, activities: data.activities, settings: data.settings || {} };
     googleReady = true; lastLoad = Date.now();
@@ -828,12 +829,12 @@
     else if (st === "saved") setSync("Synced");
     else if (st === "error") { setSync("Not saved", true); toast("Couldn't save to Google: " + msg); }
     else if (st === "signedout") { googleReady = false; $("#banner").hidden = true; setSync("Google disconnected", true); render(); }
-    else if (st === "sheet") { if (source() === "google") { dropGoogleData(); render(); if (G.hasToken()) loadGoogle(false).catch(() => {}); } }
+    else if (st === "sheet") { if (source() === "google") { dropGoogleData(); render(); if (G.hasToken()) loadGoogle(false).catch(e => { if (!e.noAccess) setSync("Not connected", true); }); } }
     else if (st === "noaccess") {
       dropGoogleData(); setSync("No access", true); render();
       const bn = $("#banner"); bn.innerHTML = `<span>You don't have access to the shared CRM Sheet any more. Ask its owner to share it with you again, or change Sheets in Settings.</span><a class="btn cta small" href="#/settings">Settings</a>`; bn.hidden = false;
     }
-    else if (st === "token") { if (source() === "google" && !googleReady) loadGoogle(false).catch(() => {}); }
+    else if (st === "token") { if (source() === "google" && !googleReady) loadGoogle(false).catch(e => { if (!e.noAccess) setSync("Not connected", true); }); }
     else if (st === "expired") {
       googleReady = false; setSync("Reconnect needed", true);
       const bn = $("#banner"); bn.innerHTML = `<span>Your Google session timed out. Changes since then aren't saved yet.</span><button class="btn cta small" data-act="g-connect">Reconnect</button>`; bn.hidden = false;
