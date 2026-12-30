@@ -35,6 +35,7 @@ As a business owner, I want a second person to work in the same CRM Data sheet, 
 - Live check 2, 2026-12-30 (Sarah): PASSED for adding a person. Second account picked the shared Sheet; all 37 contacts showed. 
 - Live check 3, 2026-12-30 (Sarah): PASSED for taking access away. The contacts cleared and the "You don't have access" message showed. The Sheet had been open to anyone with the link, which kept the removed account in until General access was set to Restricted. Step added to both setup guides.
 - Fixed 2026-12-30, found in that check with the CRM open in two windows: (1) the "Sample data" bar stayed over real contacts; (2) signing in from one window could make the other create a stray blank Sheet. Only a click on Connect can create one now. Settings no longer tells a second person the data is in their own account. Test 45 extended. Test 27 assumed the current month is always the largest, so it failed at month end; test corrected, app was right.
+- Fixed 2026-12-30: a person locked out had no Disconnect button, so nobody could switch accounts on that device. Test 45 covers it.
 - Still to check: the picker once on a phone.
 - Known limits: follow-up events stay on the calendar of whoever saved them; two people saving at once can overwrite each other (CRM-006, N3).
 - Hold "owner plus one", the $100 third-person add-on and the "employee leaves" copy until two people can save without overwriting each other, or Sarah rules otherwise.

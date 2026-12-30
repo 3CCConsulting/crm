@@ -566,7 +566,7 @@
           <label class="f">Google OAuth Client ID<input type="text" id="clientId" value="${esc(clientId())}" placeholder="xxxxxxxx.apps.googleusercontent.com"></label>
           <div class="actions" style="margin-top:10px">
             ${googleReady ? `<span class="pill good">Connected</span><a class="btn small" href="${esc(G.sheetUrl())}" target="_blank" rel="noopener">Open my Google Sheet</a><button class="btn small" data-act="g-out">Disconnect</button>`
-              : `<button class="btn cta" data-act="g-connect">Connect Google</button>`}
+              : `<button class="btn cta" data-act="g-connect">Connect Google</button>${G.hasToken() ? `<button class="btn small" data-act="g-out">Disconnect</button>` : ""}`}
             ${G.isShared() ? `<button class="btn small" data-act="g-own">Use my own Sheet instead</button>` : `<button class="btn${googleReady ? " small" : ""}" data-act="g-shared">Use a Sheet someone shared with me</button>`}
           </div>
           ${G.isShared() ? `<p class="small" id="sharedNote" style="margin-bottom:0">You're using a CRM Sheet someone shared with you. Follow-up events go on your own Google Calendar.</p>` : ""}
@@ -704,7 +704,7 @@
       if (!(await confirmBox("Use your own Sheet?", "This CRM will stop using the shared Sheet on this device and open your own. Nothing in the shared Sheet changes.", "Use my own"))) return;
       dropGoogleData(); G.forgetSheet(); render(); connectGoogle();
     }
-    else if (act === "g-out") { G.signOut(); googleReady = false; setSync("Google disconnected"); render(); }
+    else if (act === "g-out") { G.signOut(); googleReady = false; $("#banner").hidden = true; setSync("Google disconnected"); render(); }
   });
 
   document.addEventListener("change", e => {

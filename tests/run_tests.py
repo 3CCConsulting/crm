@@ -1189,6 +1189,12 @@ async def t45(pg, w, errs):
     await pg.reload(); await pg.wait_for_timeout(600); await nav(pg, "contacts")
     check(await names(pg) == [] and "don't have access" in await pg.locator("#banner").inner_text(), "not locked out after a reload")
     check(not made(await calls(pg)) and not writes(await calls(pg)), "a blank Sheet was made after access was removed")
+    # ...and they can sign out, so the owner (or anyone else) can sign in on this device
+    await nav(pg, "settings"); check(await pg.locator('[data-act="g-out"]').count() == 1, "locked out with no Disconnect button")
+    await click(pg, '[data-act="g-out"]', w); await pg.wait_for_timeout(100)
+    check(await pg.evaluate("localStorage.getItem('ccc-crm.gtoken')") is None and not await pg.locator("#banner").is_visible(), "Disconnect didn't sign out cleanly")
+    await setf("removed", ""); await click(pg, '[data-act="g-connect"]', w); await pg.wait_for_timeout(500)
+    check(await names(pg) == ["Shared Person"], "signing in with an account that has access didn't load the Sheet")
     # 5. Shared again; a second tab follows when the first switches to the person's own Sheet
     await setf("removed", ""); await setf("own", "1"); await pg.reload(); await pg.wait_for_timeout(600)
     pg2 = await ctx.new_page(); await pg2.goto(BASE + "#/contacts"); await pg2.wait_for_timeout(700)
