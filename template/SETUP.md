@@ -124,7 +124,7 @@ If every box is ticked, you're set up.
 Each person uses their own Google account. They never need your password.
 
 1. **Share the sheet.** Open **CRM Data** from Settings, click **Share**, add their email as **Editor** and click **Send**.
-2. **Turn off resharing.** In the same Share window, click the gear and untick **Editors can change permissions and share**. Otherwise they can let other people in.
+2. **Lock the link and turn off resharing.** In the same Share window, set **General access** to **Restricted**. If it says *Anyone with the link*, anyone who has the link can open your contacts, and removing a person won't lock them out. Then click the gear and untick **Editors can change permissions and share**. Otherwise they can let other people in.
 3. **Let them sign in** (External only). Google Cloud → **Google Auth Platform → Audience → Test users → Add users**, add their email and save.
 4. **They connect.** On their device they open the CRM, go to **Settings**, choose **My Google Workspace** and click **Use a Sheet someone shared with me** (not Connect Google). They sign in, pick **CRM Data** and click **Select**. They do this once on each device.
 
@@ -139,7 +139,7 @@ What to know:
 - **Follow-up events go on the calendar of whoever saves them.** They don't move to the next person's calendar. The next step itself stays on the contact for everyone.
 
 ### Take someone's access away
-1. Open the sheet, click **Share**, click the arrow next to their name, choose **Remove access** and save.
+1. Open the sheet, click **Share**, click the arrow next to their name, choose **Remove access** and save. Check that **General access** says **Restricted**.
 2. (External only) Take their email off **Test users**.
 
 The CRM stops loading and saving for them. A CRM page they already have open can keep showing contacts until it reloads or they try to save. Anything they exported or copied before that stays with them.
